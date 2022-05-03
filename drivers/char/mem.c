@@ -174,6 +174,10 @@ static ssize_t write_mem(struct file *file, const char __user *buf,
 	unsigned long copied;
 	void *ptr;
 
+	/* disable kmem write */
+	if (1)
+		return -EPERM;
+
 	if (p != *ppos)
 		return -EFBIG;
 
