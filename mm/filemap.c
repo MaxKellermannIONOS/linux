@@ -3036,6 +3036,8 @@ ssize_t filemap_splice_read(struct file *in, loff_t *ppos,
 
 	init_sync_kiocb(&iocb, in);
 	iocb.ki_pos = *ppos;
+	if (flags & SPLICE_F_NOWAIT)
+		iocb.ki_flags |= IOCB_NOWAIT;
 
 	/* Work out how much data we can actually add into the pipe */
 	used = pipe_buf_usage(pipe);
