@@ -373,15 +373,27 @@ long ceph_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 	      inode, ceph_vinop(inode), ceph_ioctl_cmd_name(cmd), arg);
 	switch (cmd) {
 	case CEPH_IOC_GET_LAYOUT:
+		if (!capable(CAP_SYS_ADMIN))
+			return -EACCES;
+
 		return ceph_ioctl_get_layout(file, (void __user *)arg);
 
 	case CEPH_IOC_SET_LAYOUT:
+		if (!capable(CAP_SYS_ADMIN))
+			return -EACCES;
+
 		return ceph_ioctl_set_layout(file, (void __user *)arg);
 
 	case CEPH_IOC_SET_LAYOUT_POLICY:
+		if (!capable(CAP_SYS_ADMIN))
+			return -EACCES;
+
 		return ceph_ioctl_set_layout_policy(file, (void __user *)arg);
 
 	case CEPH_IOC_GET_DATALOC:
+		if (!capable(CAP_SYS_ADMIN))
+			return -EACCES;
+
 		return ceph_ioctl_get_dataloc(file, (void __user *)arg);
 
 	case CEPH_IOC_LAZYIO:
@@ -391,37 +403,61 @@ long ceph_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		return ceph_ioctl_syncio(file);
 
 	case FS_IOC_SET_ENCRYPTION_POLICY:
+		if (!capable(CAP_SYS_ADMIN))
+			return -EACCES;
+
 		return ceph_set_encryption_policy(file, arg);
 
 	case FS_IOC_GET_ENCRYPTION_POLICY:
+		if (!capable(CAP_SYS_ADMIN))
+			return -EACCES;
+
 		ret = vet_mds_for_fscrypt(file);
 		if (ret)
 			return ret;
 		return fscrypt_ioctl_get_policy(file, (void __user *)arg);
 
 	case FS_IOC_GET_ENCRYPTION_POLICY_EX:
+		if (!capable(CAP_SYS_ADMIN))
+			return -EACCES;
+
 		ret = vet_mds_for_fscrypt(file);
 		if (ret)
 			return ret;
 		return fscrypt_ioctl_get_policy_ex(file, (void __user *)arg);
 
 	case FS_IOC_ADD_ENCRYPTION_KEY:
+		if (!capable(CAP_SYS_ADMIN))
+			return -EACCES;
+
 		ret = vet_mds_for_fscrypt(file);
 		if (ret)
 			return ret;
 		return fscrypt_ioctl_add_key(file, (void __user *)arg);
 
 	case FS_IOC_REMOVE_ENCRYPTION_KEY:
+		if (!capable(CAP_SYS_ADMIN))
+			return -EACCES;
+
 		return fscrypt_ioctl_remove_key(file, (void __user *)arg);
 
 	case FS_IOC_REMOVE_ENCRYPTION_KEY_ALL_USERS:
+		if (!capable(CAP_SYS_ADMIN))
+			return -EACCES;
+
 		return fscrypt_ioctl_remove_key_all_users(file,
 							  (void __user *)arg);
 
 	case FS_IOC_GET_ENCRYPTION_KEY_STATUS:
+		if (!capable(CAP_SYS_ADMIN))
+			return -EACCES;
+
 		return fscrypt_ioctl_get_key_status(file, (void __user *)arg);
 
 	case FS_IOC_GET_ENCRYPTION_NONCE:
+		if (!capable(CAP_SYS_ADMIN))
+			return -EACCES;
+
 		ret = vet_mds_for_fscrypt(file);
 		if (ret)
 			return ret;
