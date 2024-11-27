@@ -97,6 +97,7 @@
 #include <linux/resctrl.h>
 #include <linux/cn_proc.h>
 #include <linux/ksm.h>
+#include <net/net_namespace.h>
 #include <uapi/linux/lsm.h>
 #include <trace/events/oom.h>
 #include "internal.h"
@@ -2036,6 +2037,13 @@ int pid_getattr(struct mnt_idmap *idmap, const struct path *path,
  */
 void pid_update_inode(struct task_struct *task, struct inode *inode)
 {
+	if ((inode->i_mode & 0777) == 0550 &&
+	    uid_eq(inode->i_uid, GLOBAL_ROOT_UID) &&
+	    gid_eq(inode->i_gid, make_kgid(&init_user_ns, 4)))
+		/* do not revert the hacked permissions for
+		 * /proc/PID/net */
+		return;
+
 	task_dump_owner(task, inode->i_mode, &inode->i_uid, &inode->i_gid);
 
 	inode->i_mode &= ~(S_ISUID | S_ISGID);
@@ -2691,6 +2699,17 @@ static struct dentry *proc_pident_instantiate(struct dentry *dentry,
 		inode->i_fop = p->fop;
 	ei->op = p->op;
 	pid_update_inode(task, inode);
+
+	if (strcmp(p->name, "net") == 0 && task->nsproxy && task->nsproxy->net_ns != &init_net) {
+		/* quick'n'dirty hack: for processes in the non-root
+		   network namespaces (i.e. containerized processes),
+		   protect /proc/PID/net so that only group "adm" may
+		   read it */
+		inode->i_mode &= ~7;
+		inode->i_uid = GLOBAL_ROOT_UID;
+		inode->i_gid = make_kgid(&init_user_ns, 4);
+	}
+
 	return d_splice_alias_ops(inode, dentry, &pid_dentry_operations);
 }
 
