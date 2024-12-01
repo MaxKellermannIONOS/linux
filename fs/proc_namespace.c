@@ -106,7 +106,10 @@ static int show_vfsmnt(struct seq_file *m, struct vfsmount *mnt)
 	struct super_block *sb = mnt_path.dentry->d_sb;
 	int err;
 
-	if (sb->s_op->show_devname) {
+	if (current_user_ns() != &init_user_ns) {
+		/* hide device names from jailed processes */
+		mangle(m, sb->s_id);
+	} else if (sb->s_op->show_devname) {
 		err = sb->s_op->show_devname(m, mnt_path.dentry);
 		if (err)
 			goto out;
@@ -121,12 +124,14 @@ static int show_vfsmnt(struct seq_file *m, struct vfsmount *mnt)
 	seq_putc(m, ' ');
 	show_type(m, sb);
 	seq_puts(m, __mnt_is_readonly(mnt) ? " ro" : " rw");
+	if (current_user_ns() == &init_user_ns) {
 	err = show_sb_opts(m, sb);
 	if (err)
 		goto out;
 	show_vfsmnt_opts(m, mnt);
 	if (sb->s_op->show_options)
 		err = sb->s_op->show_options(m, mnt_path.dentry);
+	}
 	seq_puts(m, " 0 0\n");
 out:
 	return err;
@@ -137,14 +142,23 @@ static int show_mountinfo(struct seq_file *m, struct vfsmount *mnt)
 	struct proc_mounts *p = m->private;
 	struct mount *r = real_mount(mnt);
 	struct super_block *sb = mnt->mnt_sb;
+	dev_t s_dev = sb->s_dev;
 	struct path mnt_path = { .dentry = mnt->mnt_root, .mnt = mnt };
 	int err;
 
+	if (current_user_ns() != &init_user_ns)
+		/* hide device number from jailed processes */
+		s_dev = 0;
+
 	seq_printf(m, "%i %i %u:%u ", r->mnt_id, r->mnt_parent->mnt_id,
-		   MAJOR(sb->s_dev), MINOR(sb->s_dev));
-	err = show_path(m, mnt->mnt_root);
-	if (err)
-		goto out;
+		   MAJOR(s_dev), MINOR(s_dev));
+	if (current_user_ns() != &init_user_ns)
+		seq_puts(m, "/");
+	else {
+		err = show_path(m, mnt->mnt_root);
+		if (err)
+			goto out;
+	}
 	seq_putc(m, ' ');
 
 	/* mountpoints outside of chroot jail will give SEQ_SKIP on this */
@@ -172,7 +186,10 @@ static int show_mountinfo(struct seq_file *m, struct vfsmount *mnt)
 	seq_puts(m, " - ");
 	show_type(m, sb);
 	seq_putc(m, ' ');
-	if (sb->s_op->show_devname) {
+	if (current_user_ns() != &init_user_ns) {
+		/* hide device names from jailed processes */
+		mangle(m, sb->s_id);
+	} else if (sb->s_op->show_devname) {
 		err = sb->s_op->show_devname(m, mnt->mnt_root);
 		if (err)
 			goto out;
@@ -180,11 +197,13 @@ static int show_mountinfo(struct seq_file *m, struct vfsmount *mnt)
 		mangle(m, r->mnt_devname);
 	}
 	seq_puts(m, sb_rdonly(sb) ? " ro" : " rw");
+	if (current_user_ns() == &init_user_ns) {
 	err = show_sb_opts(m, sb);
 	if (err)
 		goto out;
 	if (sb->s_op->show_options)
 		err = sb->s_op->show_options(m, mnt->mnt_root);
+	}
 	seq_putc(m, '\n');
 out:
 	return err;
