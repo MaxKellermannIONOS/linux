@@ -96,6 +96,14 @@ static int show_stat(struct seq_file *p, void *v)
 	/* shift boot timestamp according to the timens offset */
 	timens_sub_boottime(&boottime);
 
+	if (current_user_ns() != &init_user_ns) {
+		seq_printf(p,
+			   "cpu  0 0 0 0 0 0 0 0 0 0\n"
+			   "btime %llu\n",
+			   (unsigned long long)boottime.tv_sec);
+		return 0;
+	}
+
 	for_each_possible_cpu(i) {
 		struct kernel_cpustat kcpustat;
 		u64 *cpustat = kcpustat.cpustat;

@@ -18,11 +18,13 @@ static int uptime_proc_show(struct seq_file *m, void *v)
 	int i;
 
 	idle_nsec = 0;
+	if (current_user_ns() == &init_user_ns) {
 	for_each_possible_cpu(i) {
 		struct kernel_cpustat kcs;
 
 		kcpustat_cpu_fetch(&kcs, i);
 		idle_nsec += get_idle_time(&kcs, i);
+	}
 	}
 
 	ktime_get_boottime_ts64(&uptime);
