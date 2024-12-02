@@ -41,6 +41,23 @@ static int meminfo_proc_show(struct seq_file *m, void *v)
 	unsigned long sreclaimable, sunreclaim;
 	int lru;
 
+	if (current_user_ns() != &init_user_ns) {
+		struct mem_cgroup *memcg = get_mem_cgroup_from_current();
+
+		if (memcg != NULL) {
+			unsigned long max = mem_cgroup_get_max(memcg);
+			if (max > 0) {
+				unsigned long size = mem_cgroup_size(memcg);
+				unsigned long available = size < max ? max - size : 0;
+
+				show_val_kb(m, "MemTotal:       ", max);
+				show_val_kb(m, "MemFree:        ", available);
+				show_val_kb(m, "MemAvailable:   ", available);
+				return 0;
+			}
+		}
+	}
+
 	si_meminfo(&i);
 	si_swapinfo(&i);
 	committed = vm_memory_committed();
