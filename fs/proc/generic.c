@@ -267,12 +267,35 @@ struct dentry *proc_lookup_de(struct inode *dir, struct dentry *dentry,
 	return ERR_PTR(-ENOENT);
 }
 
+/**
+ * Determine whether access to this "generic" file shall be allowed
+ * even with "subset=pid".
+ */
+static bool proc_always_allowed(const struct qstr *name)
+{
+	switch (name->len) {
+	case 4:
+		return memcmp(name->name, "stat", 4) == 0;
+
+	case 6:
+		return memcmp(name->name, "mounts", 6) == 0 ||
+			memcmp(name->name, "uptime", 6) == 0;
+
+	case 7:
+		return memcmp(name->name, "cpuinfo", 7) == 0 ||
+			memcmp(name->name, "meminfo", 7) == 0;
+	}
+
+	return false;
+}
+
 struct dentry *proc_lookup(struct inode *dir, struct dentry *dentry,
 		unsigned int flags)
 {
 	struct proc_fs_info *fs_info = proc_sb_info(dir->i_sb);
 
-	if (fs_info->pidonly == PROC_PIDONLY_ON)
+	if (fs_info->pidonly == PROC_PIDONLY_ON &&
+	    !proc_always_allowed(&dentry->d_name))
 		return ERR_PTR(-ENOENT);
 
 	return proc_lookup_de(dir, dentry, PDE(dir));
