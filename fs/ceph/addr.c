@@ -623,7 +623,6 @@ struct ceph_writeback_ctl
 
 	pgoff_t strip_unit_end;
 	unsigned int wsize;
-	unsigned int nr_folios;
 	unsigned int max_pages;
 	unsigned int locked_pages;
 
@@ -1070,7 +1069,6 @@ void ceph_init_writeback_ctl(struct address_space *mapping,
 	ceph_wbc->strip_unit_end = 0;
 	ceph_wbc->wsize = ceph_define_write_size(mapping);
 
-	ceph_wbc->nr_folios = 0;
 	ceph_wbc->max_pages = 0;
 	ceph_wbc->locked_pages = 0;
 
@@ -1164,7 +1162,7 @@ static inline
 bool can_next_page_be_processed(struct ceph_writeback_ctl *ceph_wbc,
 				unsigned index)
 {
-	return index < ceph_wbc->nr_folios &&
+	return index < folio_batch_count(&ceph_wbc->fbatch) &&
 		ceph_wbc->locked_pages < ceph_wbc->max_pages;
 }
 
@@ -1731,21 +1729,23 @@ retry:
 		tag_pages_for_writeback(mapping, ceph_wbc.index, ceph_wbc.end);
 
 	while (!has_writeback_done(&ceph_wbc)) {
+		unsigned int nr_folios;
+
 		ceph_wbc.locked_pages = 0;
 		ceph_wbc.max_pages = ceph_wbc.wsize >> PAGE_SHIFT;
 
 get_more_pages:
 		ceph_folio_batch_reinit(&ceph_wbc);
 
-		ceph_wbc.nr_folios = filemap_get_folios_tag(mapping,
-							    &ceph_wbc.index,
-							    ceph_wbc.end,
-							    ceph_wbc.tag,
-							    &ceph_wbc.fbatch);
+		nr_folios = filemap_get_folios_tag(mapping,
+						   &ceph_wbc.index,
+						   ceph_wbc.end,
+						   ceph_wbc.tag,
+						   &ceph_wbc.fbatch);
 		doutc(cl, "pagevec_lookup_range_tag for tag %#x got %d\n",
-			ceph_wbc.tag, ceph_wbc.nr_folios);
+			ceph_wbc.tag, nr_folios);
 
-		if (!ceph_wbc.nr_folios && !ceph_wbc.locked_pages)
+		if (!nr_folios && !ceph_wbc.locked_pages)
 			break;
 
 process_folio_batch:
@@ -1777,8 +1777,6 @@ process_folio_batch:
 		ceph_wbc.strip_unit_end = 0;
 
 		if (folio_batch_count(&ceph_wbc.fbatch) > 0) {
-			ceph_wbc.nr_folios =
-				folio_batch_count(&ceph_wbc.fbatch);
 			goto process_folio_batch;
 		}
 
