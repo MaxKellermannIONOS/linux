@@ -433,7 +433,10 @@ struct ceph_inode_info {
 
 	/* for dirs */
 	struct timespec64 i_rctime;
-	u64 i_rbytes, i_rfiles, i_rsubdirs, i_rsnaps;
+	u64 i_rbytes, i_rfiles, i_rsubdirs;
+#ifdef CONFIG_CEPH_FS_SNAPSHOTS
+	u64 i_rsnaps;
+#endif
 	u64 i_files, i_subdirs;
 
 	/* quotas */
@@ -532,7 +535,9 @@ struct ceph_inode_info {
 	struct list_head i_snap_realm_item;
 	struct list_head i_snap_flush_item;
 	struct timespec64 i_btime;
+#ifdef CONFIG_CEPH_FS_SNAPSHOTS
 	struct timespec64 i_snap_btime;
+#endif
 
 	struct work_struct i_work;
 	unsigned long  i_work_mask;

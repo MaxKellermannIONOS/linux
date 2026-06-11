@@ -112,12 +112,16 @@ struct ceph_mds_reply_info_in {
 	u64 max_files;
 	s32 dir_pin;
 	struct ceph_timespec btime;
+#ifdef CONFIG_CEPH_FS_SNAPSHOTS
 	struct ceph_timespec snap_btime;
+#endif
 	u8 *fscrypt_auth;
 	u8 *fscrypt_file;
 	u32 fscrypt_auth_len;
 	u32 fscrypt_file_len;
+#ifdef CONFIG_CEPH_FS_SNAPSHOTS
 	u64 rsnaps;
+#endif
 	u64 change_attr;
 };
 

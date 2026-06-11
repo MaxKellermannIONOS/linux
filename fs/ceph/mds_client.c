@@ -176,6 +176,7 @@ static int parse_reply_info_in(void **p, void *end,
 			info->dir_pin = -ENODATA;
 		}
 
+#ifdef CONFIG_CEPH_FS_SNAPSHOTS
 		/* snapshot birth time, remains zero for v<=2 */
 		if (struct_v >= 3) {
 			ceph_decode_need(p, end, sizeof(info->snap_btime), bad);
@@ -191,6 +192,12 @@ static int parse_reply_info_in(void **p, void *end,
 		} else {
 			info->rsnaps = 0;
 		}
+#else
+		if (struct_v >= 3)
+			ceph_decode_skip_n(p, end, sizeof(struct ceph_timespec), bad);
+		if (struct_v >= 4)
+			ceph_decode_skip_64(p, end, bad);
+#endif
 
 		if (struct_v >= 5) {
 			u32 alen;
@@ -276,7 +283,7 @@ static int parse_reply_info_in(void **p, void *end,
 		}
 
 		info->dir_pin = -ENODATA;
-		/* info->snap_btime and info->rsnaps remain zero */
+		/* Snapshot fields, if enabled, remain zero. */
 	}
 	return 0;
 bad:
