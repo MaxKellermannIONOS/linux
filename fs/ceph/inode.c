@@ -1123,7 +1123,9 @@ int ceph_fill_inode(struct inode *inode, struct page *locked_page,
 		      from_kuid(&init_user_ns, inode->i_uid),
 		      from_kgid(&init_user_ns, inode->i_gid));
 		ceph_decode_timespec64(&ci->i_btime, &iinfo->btime);
+#ifdef CONFIG_CEPH_FS_SNAPSHOTS
 		ceph_decode_timespec64(&ci->i_snap_btime, &iinfo->snap_btime);
+#endif
 	}
 
 	/* directories have fl_stripe_unit set to zero */
@@ -1205,7 +1207,9 @@ int ceph_fill_inode(struct inode *inode, struct page *locked_page,
 			ci->i_rfiles = le64_to_cpu(info->rfiles);
 			ci->i_rsubdirs = le64_to_cpu(info->rsubdirs);
 			ci->i_dir_pin = iinfo->dir_pin;
+#ifdef CONFIG_CEPH_FS_SNAPSHOTS
 			ci->i_rsnaps = iinfo->rsnaps;
+#endif
 			ceph_decode_timespec64(&ci->i_rctime, &info->rctime);
 		}
 	}

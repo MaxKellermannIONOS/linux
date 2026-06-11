@@ -29,6 +29,15 @@ config CEPH_FSCACHE
 
 endif
 
+config CEPH_FS_SNAPSHOTS
+	bool "Ceph Snapshots"
+	depends on CEPH_FS
+	default y
+	help
+	  Support Ceph snapshots.
+
+	  If unsure, say Y
+
 config CEPH_FS_POSIX_ACL
 	bool "Ceph POSIX Access Control Lists"
 	depends on CEPH_FS

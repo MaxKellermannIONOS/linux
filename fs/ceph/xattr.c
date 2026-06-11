@@ -235,11 +235,13 @@ static ssize_t ceph_vxattrcb_dir_rsubdirs(struct ceph_inode_info *ci, char *val,
 	return ceph_fmt_xattr(val, size, "%lld", ci->i_rsubdirs);
 }
 
+#ifdef CONFIG_CEPH_FS_SNAPSHOTS
 static ssize_t ceph_vxattrcb_dir_rsnaps(struct ceph_inode_info *ci, char *val,
 					  size_t size)
 {
 	return ceph_fmt_xattr(val, size, "%lld", ci->i_rsnaps);
 }
+#endif
 
 static ssize_t ceph_vxattrcb_dir_rbytes(struct ceph_inode_info *ci, char *val,
 					size_t size)
@@ -299,6 +301,7 @@ static ssize_t ceph_vxattrcb_quota_max_files(struct ceph_inode_info *ci,
 	return ceph_fmt_xattr(val, size, "%llu", ci->i_max_files);
 }
 
+#ifdef CONFIG_CEPH_FS_SNAPSHOTS
 /* snapshots */
 static bool ceph_vxattrcb_snap_btime_exists(struct ceph_inode_info *ci)
 {
@@ -311,6 +314,7 @@ static ssize_t ceph_vxattrcb_snap_btime(struct ceph_inode_info *ci, char *val,
 	return ceph_fmt_xattr(val, size, "%lld.%09ld", ci->i_snap_btime.tv_sec,
 				ci->i_snap_btime.tv_nsec);
 }
+#endif
 
 static ssize_t ceph_vxattrcb_cluster_fsid(struct ceph_inode_info *ci,
 					  char *val, size_t size)
@@ -430,7 +434,9 @@ static struct ceph_vxattr ceph_dir_vxattrs[] = {
 	XATTR_RSTAT_FIELD(dir, rentries),
 	XATTR_RSTAT_FIELD(dir, rfiles),
 	XATTR_RSTAT_FIELD(dir, rsubdirs),
+#ifdef CONFIG_CEPH_FS_SNAPSHOTS
 	XATTR_RSTAT_FIELD(dir, rsnaps),
+#endif
 	XATTR_RSTAT_FIELD(dir, rbytes),
 	XATTR_RSTAT_FIELD_UPDATABLE(dir, rctime),
 	{
@@ -449,6 +455,7 @@ static struct ceph_vxattr ceph_dir_vxattrs[] = {
 	},
 	XATTR_QUOTA_FIELD(quota, max_bytes),
 	XATTR_QUOTA_FIELD(quota, max_files),
+#ifdef CONFIG_CEPH_FS_SNAPSHOTS
 	{
 		.name = "ceph.snap.btime",
 		.name_size = sizeof("ceph.snap.btime"),
@@ -456,6 +463,7 @@ static struct ceph_vxattr ceph_dir_vxattrs[] = {
 		.exists_cb = ceph_vxattrcb_snap_btime_exists,
 		.flags = VXATTR_FLAG_READONLY,
 	},
+#endif
 	{
 		.name = "ceph.caps",
 		.name_size = sizeof("ceph.caps"),
@@ -481,6 +489,7 @@ static struct ceph_vxattr ceph_file_vxattrs[] = {
 	XATTR_LAYOUT_FIELD(file, layout, object_size),
 	XATTR_LAYOUT_FIELD(file, layout, pool),
 	XATTR_LAYOUT_FIELD(file, layout, pool_namespace),
+#ifdef CONFIG_CEPH_FS_SNAPSHOTS
 	{
 		.name = "ceph.snap.btime",
 		.name_size = sizeof("ceph.snap.btime"),
@@ -488,6 +497,7 @@ static struct ceph_vxattr ceph_file_vxattrs[] = {
 		.exists_cb = ceph_vxattrcb_snap_btime_exists,
 		.flags = VXATTR_FLAG_READONLY,
 	},
+#endif
 	{
 		.name = "ceph.caps",
 		.name_size = sizeof("ceph.caps"),
