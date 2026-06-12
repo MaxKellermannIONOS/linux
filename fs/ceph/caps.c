@@ -1188,16 +1188,14 @@ static void __ceph_remove_cap(struct ceph_inode_info *ci, struct ceph_cap *cap, 
 	 * s_cap_reconnect is protected by s_cap_lock. no one changes
 	 * s_cap_gen while session is in the reconnect state.
 	 */
-	if (queue_release &&
-	    (!session->s_cap_reconnect ||
-	     cap->cap_gen == atomic_read(&session->s_cap_gen))) {
-		cap->queue_release = true;
+	cap->queue_release = queue_release &&
+		(!session->s_cap_reconnect ||
+		 cap->cap_gen == atomic_read(&session->s_cap_gen));
+	if (cap->queue_release) {
 		if (removed) {
 			__ceph_queue_cap_release(session, cap);
 			removed = false;
 		}
-	} else {
-		cap->queue_release = false;
 	}
 	cap->cap_ino = ceph_ino(inode);
 
