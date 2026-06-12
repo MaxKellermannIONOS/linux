@@ -1146,7 +1146,7 @@ static void __ceph_remove_cap(struct ceph_inode_info *ci, struct ceph_cap *cap, 
 	struct ceph_client *cl;
 	struct inode *inode;
 	struct ceph_mds_client *mdsc;
-	int removed = 0;
+	bool removed = false;
 
 	if (ceph_cap_is_removed(cap))
 		return;
@@ -1177,7 +1177,7 @@ static void __ceph_remove_cap(struct ceph_inode_info *ci, struct ceph_cap *cap, 
 		session->s_nr_caps--;
 		atomic64_dec(&mdsc->metric.total_caps);
 		cap->session = NULL;
-		removed = 1;
+		removed = true;
 	}
 
 	/* protect removal marker with both i_ceph_lock and
@@ -1195,7 +1195,7 @@ static void __ceph_remove_cap(struct ceph_inode_info *ci, struct ceph_cap *cap, 
 		cap->queue_release = true;
 		if (removed) {
 			__ceph_queue_cap_release(session, cap);
-			removed = 0;
+			removed = false;
 		}
 	} else {
 		cap->queue_release = false;
