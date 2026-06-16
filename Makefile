@@ -5,7 +5,7 @@ SUBLEVEL = 70
 EXTRAVERSION =
 NAME = Baby Opossum Posse
 
-EXTRAVERSION = -i1
+EXTRAVERSION = -i2
 
 # *DOCUMENTATION*
 # To see a list of typical targets execute "make help"
