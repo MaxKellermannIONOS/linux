@@ -1926,7 +1926,6 @@ int ceph_iterate_session_caps(struct ceph_mds_session *session,
 		if (ceph_cap_is_removed(cap)) {
 			doutc(cl, "finishing cap %p removal\n", cap);
 			BUG_ON(cap->session != session);
-			cap->session = NULL;
 			list_del_init(&cap->session_caps);
 			session->s_nr_caps--;
 			atomic64_dec(&session->s_mdsc->metric.total_caps);

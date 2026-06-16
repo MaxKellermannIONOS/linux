@@ -1176,7 +1176,6 @@ static void __ceph_remove_cap(struct ceph_inode_info *ci, struct ceph_cap *cap, 
 		list_del_init(&cap->session_caps);
 		session->s_nr_caps--;
 		atomic64_dec(&mdsc->metric.total_caps);
-		cap->session = NULL;
 		removed = true;
 	}
 
