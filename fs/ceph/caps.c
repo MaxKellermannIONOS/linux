@@ -1122,10 +1122,10 @@ int __ceph_caps_mds_wanted(struct ceph_inode_info *ci, bool check)
 	return mds_wanted;
 }
 
-int ceph_is_any_caps(struct inode *inode)
+bool ceph_is_any_caps(struct inode *inode)
 {
 	struct ceph_inode_info *ci = ceph_inode(inode);
-	int ret;
+	bool ret;
 
 	spin_lock(&ci->i_ceph_lock);
 	ret = __ceph_is_any_real_caps(ci);
