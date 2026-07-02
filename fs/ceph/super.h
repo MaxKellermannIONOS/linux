@@ -888,9 +888,9 @@ static inline bool __ceph_is_any_real_caps(const struct ceph_inode_info *ci)
 }
 
 extern int __ceph_caps_issued(struct ceph_inode_info *ci, int *implemented);
-extern int __ceph_caps_issued_mask(struct ceph_inode_info *ci, int mask, int t);
-extern int __ceph_caps_issued_mask_metric(struct ceph_inode_info *ci, int mask,
-					  int t);
+extern bool __ceph_caps_issued_mask(struct ceph_inode_info *ci, int mask, bool t);
+extern bool __ceph_caps_issued_mask_metric(struct ceph_inode_info *ci, int mask,
+					   bool t);
 extern int __ceph_caps_issued_other(struct ceph_inode_info *ci,
 				    struct ceph_cap *cap);
 
@@ -903,10 +903,10 @@ static inline int ceph_caps_issued(struct ceph_inode_info *ci)
 	return issued;
 }
 
-static inline int ceph_caps_issued_mask_metric(struct ceph_inode_info *ci,
-					       int mask, int touch)
+static inline bool ceph_caps_issued_mask_metric(struct ceph_inode_info *ci,
+						int mask, bool touch)
 {
-	int r;
+	bool r;
 	spin_lock(&ci->i_ceph_lock);
 	r = __ceph_caps_issued_mask_metric(ci, mask, touch);
 	spin_unlock(&ci->i_ceph_lock);
