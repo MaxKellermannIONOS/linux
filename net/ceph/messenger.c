@@ -614,7 +614,7 @@ EXPORT_SYMBOL(ceph_con_close);
  */
 void ceph_con_open(struct ceph_connection *con,
 		   __u8 entity_type, __u64 entity_num,
-		   struct ceph_entity_addr *addr)
+		   const struct ceph_entity_addr *addr)
 {
 	mutex_lock(&con->mutex);
 	dout("con_open %p %s\n", con, ceph_pr_addr(addr));
@@ -635,7 +635,7 @@ EXPORT_SYMBOL(ceph_con_open);
 /*
  * return true if this connection ever successfully opened
  */
-bool ceph_con_opened(struct ceph_connection *con)
+bool ceph_con_opened(const struct ceph_connection *con)
 {
 	if (ceph_msgr2(from_msgr(con->msgr)))
 		return ceph_con_v2_opened(con);
@@ -1082,7 +1082,7 @@ static void __ceph_msg_data_cursor_init(struct ceph_msg_data_cursor *cursor)
 }
 
 void ceph_msg_data_cursor_init(struct ceph_msg_data_cursor *cursor,
-			       struct ceph_msg *msg, size_t length)
+			       const struct ceph_msg *msg, size_t length)
 {
 	BUG_ON(!length);
 	BUG_ON(length > msg->data_length);
@@ -1712,7 +1712,7 @@ void ceph_messenger_reset_nonce(struct ceph_messenger *msgr)
  * initialize a new messenger instance
  */
 void ceph_messenger_init(struct ceph_messenger *msgr,
-			 struct ceph_entity_addr *myaddr)
+			 const struct ceph_entity_addr *myaddr)
 {
 	spin_lock_init(&msgr->global_seq_lock);
 
@@ -2244,7 +2244,7 @@ void ceph_msg_put(struct ceph_msg *msg)
 }
 EXPORT_SYMBOL(ceph_msg_put);
 
-void ceph_msg_dump(struct ceph_msg *msg)
+void ceph_msg_dump(const struct ceph_msg *msg)
 {
 	pr_debug("msg_dump %p (front_alloc_len %d length %zd)\n", msg,
 		 msg->front_alloc_len, msg->data_length);

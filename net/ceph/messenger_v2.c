@@ -3768,7 +3768,7 @@ void ceph_con_v2_revoke_incoming(struct ceph_connection *con)
 	}
 }
 
-bool ceph_con_v2_opened(struct ceph_connection *con)
+bool ceph_con_v2_opened(const struct ceph_connection *con)
 {
 	return con->v2.peer_global_seq;
 }
