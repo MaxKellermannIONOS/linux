@@ -1606,7 +1606,7 @@ void ceph_con_v1_revoke_incoming(struct ceph_connection *con)
 	dout("%s con %p in_base_pos %d\n", __func__, con, con->v1.in_base_pos);
 }
 
-bool ceph_con_v1_opened(struct ceph_connection *con)
+bool ceph_con_v1_opened(const struct ceph_connection *con)
 {
 	return con->v1.connect_seq;
 }

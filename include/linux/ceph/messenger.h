@@ -535,7 +535,7 @@ void ceph_con_discard_sent(struct ceph_connection *con, u64 ack_seq);
 void ceph_con_discard_requeued(struct ceph_connection *con, u64 reconnect_seq);
 
 void ceph_msg_data_cursor_init(struct ceph_msg_data_cursor *cursor,
-			       struct ceph_msg *msg, size_t length);
+			       const struct ceph_msg *msg, size_t length);
 struct page *ceph_msg_data_next(struct ceph_msg_data_cursor *cursor,
 				size_t *page_offset, size_t *length);
 void ceph_msg_data_advance(struct ceph_msg_data_cursor *cursor, size_t bytes);
@@ -557,7 +557,7 @@ int ceph_con_v1_try_read(struct ceph_connection *con);
 int ceph_con_v1_try_write(struct ceph_connection *con);
 void ceph_con_v1_revoke(struct ceph_connection *con, struct ceph_msg *msg);
 void ceph_con_v1_revoke_incoming(struct ceph_connection *con);
-bool ceph_con_v1_opened(struct ceph_connection *con);
+bool ceph_con_v1_opened(const struct ceph_connection *con);
 void ceph_con_v1_reset_session(struct ceph_connection *con);
 void ceph_con_v1_reset_protocol(struct ceph_connection *con);
 
@@ -566,7 +566,7 @@ int ceph_con_v2_try_read(struct ceph_connection *con);
 int ceph_con_v2_try_write(struct ceph_connection *con);
 void ceph_con_v2_revoke(struct ceph_connection *con, struct ceph_msg *msg);
 void ceph_con_v2_revoke_incoming(struct ceph_connection *con);
-bool ceph_con_v2_opened(struct ceph_connection *con);
+bool ceph_con_v2_opened(const struct ceph_connection *con);
 void ceph_con_v2_reset_session(struct ceph_connection *con);
 void ceph_con_v2_reset_protocol(struct ceph_connection *con);
 
@@ -588,7 +588,7 @@ extern void ceph_msgr_exit(void);
 extern void ceph_msgr_flush(void);
 
 extern void ceph_messenger_init(struct ceph_messenger *msgr,
-				struct ceph_entity_addr *myaddr);
+				const struct ceph_entity_addr *myaddr);
 extern void ceph_messenger_fini(struct ceph_messenger *msgr);
 extern void ceph_messenger_reset_nonce(struct ceph_messenger *msgr);
 
@@ -597,8 +597,8 @@ extern void ceph_con_init(struct ceph_connection *con, void *private,
 			struct ceph_messenger *msgr);
 extern void ceph_con_open(struct ceph_connection *con,
 			  __u8 entity_type, __u64 entity_num,
-			  struct ceph_entity_addr *addr);
-extern bool ceph_con_opened(struct ceph_connection *con);
+			  const struct ceph_entity_addr *addr);
+extern bool ceph_con_opened(const struct ceph_connection *con);
 extern void ceph_con_close(struct ceph_connection *con);
 extern void ceph_con_send(struct ceph_connection *con, struct ceph_msg *msg);
 
@@ -630,6 +630,6 @@ extern struct ceph_msg *ceph_msg_new(int type, int front_len, gfp_t flags,
 extern struct ceph_msg *ceph_msg_get(struct ceph_msg *msg);
 extern void ceph_msg_put(struct ceph_msg *msg);
 
-extern void ceph_msg_dump(struct ceph_msg *msg);
+extern void ceph_msg_dump(const struct ceph_msg *msg);
 
 #endif
