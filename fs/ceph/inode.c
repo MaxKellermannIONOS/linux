@@ -3036,7 +3036,7 @@ int __ceph_do_getattr(struct inode *inode, struct page *locked_page,
 
 	doutc(cl, "inode %p %llx.%llx mask %s mode 0%o\n", inode,
 	      ceph_vinop(inode), ceph_cap_string(mask), inode->i_mode);
-	if (!force && ceph_caps_issued_mask_metric(ceph_inode(inode), mask, 1))
+	if (!force && ceph_caps_issued_mask_metric(ceph_inode(inode), mask, true))
 			return 0;
 
 	mode = ceph_try_to_choose_auth_mds(inode, mask);

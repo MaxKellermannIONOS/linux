@@ -889,7 +889,7 @@ static void __touch_cap(struct ceph_inode_info *ci, struct ceph_cap *cap)
  * front of their respective LRUs.  (This is the preferred way for
  * callers to check for caps they want.)
  */
-int __ceph_caps_issued_mask(struct ceph_inode_info *ci, int mask, int touch)
+bool __ceph_caps_issued_mask(struct ceph_inode_info *ci, int mask, bool touch)
 {
 	struct inode *inode = &ci->netfs.inode;
 	struct ceph_client *cl = ceph_inode_to_client(inode);
@@ -901,7 +901,7 @@ int __ceph_caps_issued_mask(struct ceph_inode_info *ci, int mask, int touch)
 		doutc(cl, "mask %p %llx.%llx snap issued %s (mask %s)\n",
 		      inode, ceph_vinop(inode), ceph_cap_string(have),
 		      ceph_cap_string(mask));
-		return 1;
+		return true;
 	}
 
 	for (p = rb_first(&ci->i_caps); p; p = rb_next(p)) {
@@ -915,7 +915,7 @@ int __ceph_caps_issued_mask(struct ceph_inode_info *ci, int mask, int touch)
 			      ceph_cap_string(mask));
 			if (touch)
 				__touch_cap(ci, cap);
-			return 1;
+			return true;
 		}
 
 		/* does a combination of caps satisfy mask? */
@@ -940,18 +940,18 @@ int __ceph_caps_issued_mask(struct ceph_inode_info *ci, int mask, int touch)
 						__touch_cap(ci, cap);
 				}
 			}
-			return 1;
+			return true;
 		}
 	}
 
-	return 0;
+	return false;
 }
 
-int __ceph_caps_issued_mask_metric(struct ceph_inode_info *ci, int mask,
-				   int touch)
+bool __ceph_caps_issued_mask_metric(struct ceph_inode_info *ci, int mask,
+				    bool touch)
 {
 	struct ceph_fs_client *fsc = ceph_sb_to_fs_client(ci->netfs.inode.i_sb);
-	int r;
+	bool r;
 
 	r = __ceph_caps_issued_mask(ci, mask, touch);
 	if (r)
