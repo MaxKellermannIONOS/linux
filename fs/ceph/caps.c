@@ -785,7 +785,7 @@ void ceph_add_cap(struct inode *inode,
  * generation of the MDS session (i.e. has not gone 'stale' due to
  * us losing touch with the mds).
  */
-static int __cap_is_valid(struct ceph_inode_info *ci, struct ceph_cap *cap)
+static bool __cap_is_valid(struct ceph_inode_info *ci, struct ceph_cap *cap)
 {
 	struct inode *inode = &ci->netfs.inode;
 	struct ceph_client *cl = cap->session->s_mdsc->fsc->client;
@@ -799,10 +799,10 @@ static int __cap_is_valid(struct ceph_inode_info *ci, struct ceph_cap *cap)
 		doutc(cl, "%p %llx.%llx cap %p issued %s but STALE (gen %u vs %u)\n",
 		      inode, ceph_vinop(inode), cap,
 		      ceph_cap_string(cap->issued), cap->cap_gen, gen);
-		return 0;
+		return false;
 	}
 
-	return 1;
+	return true;
 }
 
 /*
