@@ -48,15 +48,15 @@ struct ceph_mdsmap {
 	char *m_fs_name;
 };
 
-static inline struct ceph_entity_addr *
-ceph_mdsmap_get_addr(struct ceph_mdsmap *m, int w)
+static inline const struct ceph_entity_addr *
+ceph_mdsmap_get_addr(const struct ceph_mdsmap *m, int w)
 {
 	if (w >= m->possible_max_rank)
 		return NULL;
 	return &m->m_info[w].addr;
 }
 
-static inline int ceph_mdsmap_get_state(struct ceph_mdsmap *m, int w)
+static inline int ceph_mdsmap_get_state(const struct ceph_mdsmap *m, int w)
 {
 	BUG_ON(w < 0);
 	if (w >= m->possible_max_rank)
@@ -64,7 +64,7 @@ static inline int ceph_mdsmap_get_state(struct ceph_mdsmap *m, int w)
 	return m->m_info[w].state;
 }
 
-static inline bool ceph_mdsmap_is_laggy(struct ceph_mdsmap *m, int w)
+static inline bool ceph_mdsmap_is_laggy(const struct ceph_mdsmap *m, int w)
 {
 	if (w >= 0 && w < m->possible_max_rank)
 		return m->m_info[w].laggy;
