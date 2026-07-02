@@ -18,7 +18,7 @@
 #define CEPH_MDS_IS_READY(i, ignore_laggy) \
 	(m->m_info[i].state > 0 && (ignore_laggy ? true : !m->m_info[i].laggy))
 
-static int __mdsmap_get_random_mds(struct ceph_mdsmap *m, bool ignore_laggy)
+static int __mdsmap_get_random_mds(const struct ceph_mdsmap *m, bool ignore_laggy)
 {
 	int n = 0;
 	int i, j;
