@@ -6445,6 +6445,13 @@ static void ceph_mdsc_stop(struct ceph_mds_client *mdsc)
 	 */
 	flush_delayed_work(&mdsc->delayed_work);
 
+	/*
+	 * normally idle after a clean unmount, but just in case,
+	 * finish any late inode puts while their MDS dependencies are
+	 * still alive
+	 */
+	ceph_flush_inode_workqueue(mdsc->fsc);
+
 	if (mdsc->mdsmap)
 		ceph_mdsmap_destroy(mdsc->mdsmap);
 	kfree(mdsc->sessions);
