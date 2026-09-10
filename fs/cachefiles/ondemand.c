@@ -255,7 +255,7 @@ int cachefiles_ondemand_copen(struct cachefiles_cache *cache, char *args)
 
 	cachefiles_ondemand_set_object_open(req->object);
 	spin_unlock(&info->lock);
-	wake_up_all(&cache->daemon_pollwq);
+	cachefiles_wake_poll(cache, EPOLLIN);
 
 out:
 	spin_lock(&info->lock);
@@ -286,7 +286,7 @@ int cachefiles_ondemand_restore(struct cachefiles_cache *cache, char *args)
 		xas_set_mark(&xas, CACHEFILES_REQ_NEW);
 	xas_unlock(&xas);
 
-	wake_up_all(&cache->daemon_pollwq);
+	cachefiles_wake_poll(cache, EPOLLIN);
 	return 0;
 }
 
@@ -578,7 +578,7 @@ static int cachefiles_ondemand_send_req(struct cachefiles_object *object,
 	if (ret)
 		goto out;
 
-	wake_up_all(&cache->daemon_pollwq);
+	cachefiles_wake_poll(cache, EPOLLIN);
 wait:
 	ret = wait_for_completion_killable(&req->done);
 	if (!ret) {
