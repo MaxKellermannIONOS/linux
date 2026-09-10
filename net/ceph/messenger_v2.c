@@ -3577,7 +3577,6 @@ int ceph_con_v2_try_write(struct ceph_connection *con)
 
 		ret = ceph_tcp_connect(con);
 		if (ret) {
-			pr_err("ceph_tcp_connect failed: %d\n", ret);
 			con->error_msg = "connect error";
 			return ret;
 		}
