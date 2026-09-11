@@ -481,7 +481,7 @@ out_inode:
 		if ((dir->i_state & I_NEW))
 			discard_new_inode(dir);
 		else
-			iput(dir);
+			ceph_iput_async(dir);
 	}
 	return ret;
 }

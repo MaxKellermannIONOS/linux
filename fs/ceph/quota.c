@@ -257,7 +257,7 @@ restart:
 
 		ci = ceph_inode(in);
 		has_quota = __ceph_has_quota(ci, which_quota);
-		iput(in);
+		ceph_iput_async(in);
 
 		next = realm->parent;
 		if (has_quota || !next) {
@@ -398,7 +398,7 @@ restart:
 			pr_warn_client(cl, "Invalid quota check op (%d)\n", op);
 			exceeded = true; /* Just break the loop */
 		}
-		iput(in);
+		ceph_iput_async(in);
 
 		next = realm->parent;
 		if (exceeded || !next)

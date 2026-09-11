@@ -1712,7 +1712,7 @@ retry_lookup:
 			if (in->i_state & I_NEW)
 				discard_new_inode(in);
 			else
-				iput(in);
+				ceph_iput_async(in);
 			goto done;
 		}
 		if (in->i_state & I_NEW)
@@ -1880,7 +1880,7 @@ retry_lookup:
 done:
 	/* Drop extra ref from ceph_get_reply_dir() if it returned a new inode */
 	if (unlikely(!IS_ERR_OR_NULL(parent_dir) && parent_dir != req->r_parent))
-		iput(parent_dir);
+		ceph_iput_async(parent_dir);
 	doutc(cl, "done err=%d\n", err);
 	return err;
 }
@@ -1924,7 +1924,7 @@ static int readdir_prepopulate_inodes_only(struct ceph_mds_request *req,
 			unlock_new_inode(in);
 		}
 
-		iput(in);
+		ceph_iput_async(in);
 	}
 
 	return err;
@@ -2136,7 +2136,7 @@ retry_lookup:
 					ihold(in);
 					discard_new_inode(in);
 				}
-				iput(in);
+				ceph_iput_async(in);
 			}
 			d_drop(dn);
 			err = ret;
@@ -2149,7 +2149,7 @@ retry_lookup:
 			if (ceph_security_xattr_deadlock(in)) {
 				doutc(cl, " skip splicing dn %p to inode %p"
 				      " (security xattr deadlock)\n", dn, in);
-				iput(in);
+				ceph_iput_async(in);
 				skipped++;
 				goto next_item;
 			}

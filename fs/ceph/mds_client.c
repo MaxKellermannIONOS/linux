@@ -3156,7 +3156,7 @@ static struct ceph_msg *create_request_message(struct ceph_mds_session *session,
 			 * The pin was taken earlier in ceph_mdsc_submit_request().
 			 */
 			ceph_put_cap_refs(ceph_inode(old_parent), CEPH_CAP_PIN);
-			iput(old_parent);
+			ceph_iput_async(old_parent);
 			req->r_parent = correct_dir;
 			ceph_get_cap_refs(ceph_inode(req->r_parent), CEPH_CAP_PIN);
 		}
