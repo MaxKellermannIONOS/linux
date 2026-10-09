@@ -2141,7 +2141,7 @@ static vm_fault_t ceph_filemap_fault(struct vm_fault *vmf)
 			goto out_inline;
 		}
 		err = __ceph_do_getattr(inode, page,
-					 CEPH_STAT_CAP_INLINE_DATA, true);
+					 CEPH_STAT_CAP_INLINE_DATA, true, false);
 		if (err < 0 || off >= i_size_read(inode)) {
 			unlock_page(page);
 			put_page(page);

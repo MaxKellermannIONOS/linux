@@ -65,6 +65,8 @@ struct ceph_reconnect_state {
 
 static void __wake_requests(struct ceph_mds_client *mdsc,
 			    struct list_head *head);
+static void abort_session_requests(struct ceph_mds_client *mdsc,
+				   struct ceph_mds_session *session);
 static void ceph_cap_release_work(struct work_struct *work);
 static void ceph_cap_reclaim_work(struct work_struct *work);
 
@@ -1899,6 +1901,7 @@ static void cleanup_session_requests(struct ceph_mds_client *mdsc,
 
 	doutc(cl, "mds%d\n", session->s_mds);
 	mutex_lock(&mdsc->mutex);
+	abort_session_requests(mdsc, session);
 	while (!list_empty(&session->s_unsafe)) {
 		req = list_first_entry(&session->s_unsafe,
 				       struct ceph_mds_request, r_unsafe_item);
@@ -3415,6 +3418,48 @@ static void complete_request(struct ceph_mds_client *mdsc,
 }
 
 /*
+ * The recovery root getattr must not wait for another recovery from
+ * the delayed_work that is waiting for it.  Only this read-only
+ * request opts in to failing on session loss; ordinary requests
+ * retain their retry policy.
+ *
+ * Holding s_mutex fences reply filling, and mdsc->mutex protects the
+ * request tree, session association and wait lists.
+ */
+static void abort_session_requests(struct ceph_mds_client *mdsc,
+				   struct ceph_mds_session *session)
+{
+	bool done;
+
+	lockdep_assert_held(&session->s_mutex);
+	lockdep_assert_held(&mdsc->mutex);
+
+	for (struct rb_node *p = rb_first(&mdsc->request_tree); p;) {
+		struct ceph_mds_request *req = rb_entry(p, struct ceph_mds_request, r_node);
+		p = rb_next(p);
+		if (req->r_session != session ||
+		    !test_bit(CEPH_MDS_R_FRAGILE, &req->r_req_flags))
+			continue;
+
+		spin_lock(&req->r_completion_lock);
+		done = req->r_err ||
+			test_bit(CEPH_MDS_R_GOT_RESULT, &req->r_req_flags) ||
+			test_bit(CEPH_MDS_R_ABORTED, &req->r_req_flags);
+		if (!done) {
+			req->r_err = -EIO;
+			set_bit(CEPH_MDS_R_ABORTED, &req->r_req_flags);
+		}
+		spin_unlock(&req->r_completion_lock);
+		if (done)
+			continue;
+
+		list_del_init(&req->r_wait);
+		complete_request(mdsc, req);
+		__unregister_request(mdsc, req);
+	}
+}
+
+/*
  * called under mdsc->mutex
  */
 static int __prepare_send_request(struct ceph_mds_session *session,
@@ -3669,6 +3714,15 @@ static void __do_request(struct ceph_mds_client *mdsc,
 	if (req->r_feature_needed > 0 &&
 	    !test_bit(req->r_feature_needed, &session->s_features)) {
 		err = -EOPNOTSUPP;
+		goto out_session;
+	}
+
+	/* Recovery cannot wait for a session that already needs recovery. */
+	if (test_bit(CEPH_MDS_R_FRAGILE, &req->r_req_flags) &&
+	    session->s_state != CEPH_MDS_SESSION_NEW &&
+	    session->s_state != CEPH_MDS_SESSION_OPENING &&
+	    session->s_state != CEPH_MDS_SESSION_OPEN) {
+		err = -EIO;
 		goto out_session;
 	}
 
@@ -5447,6 +5501,7 @@ static void check_new_map(struct ceph_mds_client *mdsc,
 				ceph_put_mds_session(s);
 				continue;
 			}
+			abort_session_requests(mdsc, s);
 			ceph_con_close(&s->s_con);
 			mutex_unlock(&s->s_mutex);
 			s->s_state = CEPH_MDS_SESSION_RESTARTING;
@@ -6687,6 +6742,18 @@ static void mds_put_con(struct ceph_connection *con)
 	ceph_put_mds_session(s);
 }
 
+static void mds_fault(struct ceph_connection *con)
+{
+	struct ceph_mds_session *s = con->private;
+	struct ceph_mds_client *mdsc = s->s_mdsc;
+
+	mutex_lock(&s->s_mutex);
+	mutex_lock(&mdsc->mutex);
+	abort_session_requests(mdsc, s);
+	mutex_unlock(&mdsc->mutex);
+	mutex_unlock(&s->s_mutex);
+}
+
 /*
  * if the client is unresponsive for long enough, the mds will kill
  * the session entirely.
@@ -6699,6 +6766,7 @@ static void mds_peer_reset(struct ceph_connection *con)
 
 	pr_warn_client(mdsc->fsc->client, "mds%d closed our session\n",
 		       s->s_mds);
+	mds_fault(con);
 
 	if (READ_ONCE(mdsc->fsc->mount_state) == CEPH_MOUNT_FENCE_IO ||
 	    ceph_mdsmap_get_state(mdsc->mdsmap, s->s_mds) < CEPH_MDS_STATE_RECONNECT)
@@ -7015,6 +7083,7 @@ static const struct ceph_connection_operations mds_con_ops = {
 	.put = mds_put_con,
 	.alloc_msg = mds_alloc_msg,
 	.dispatch = mds_dispatch,
+	.fault = mds_fault,
 	.peer_reset = mds_peer_reset,
 	.get_authorizer = mds_get_authorizer,
 	.add_authorizer_challenge = mds_add_authorizer_challenge,

@@ -3223,7 +3223,7 @@ int __ceph_get_caps(struct inode *inode, struct ceph_file_info *fi, int need,
 			 */
 			ret = __ceph_do_getattr(inode, NULL,
 						CEPH_STAT_CAP_INLINE_DATA,
-						true);
+						true, false);
 			if (ret < 0)
 				return ret;
 			continue;

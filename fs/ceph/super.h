@@ -1339,10 +1339,10 @@ void ceph_flush_inode_workqueue(struct ceph_fs_client *fsc);
 
 extern int ceph_try_to_choose_auth_mds(struct inode *inode, int mask);
 extern int __ceph_do_getattr(struct inode *inode, struct page *locked_page,
-			     int mask, bool force);
+			     int mask, bool force, bool fragile);
 static inline int ceph_do_getattr(struct inode *inode, int mask, bool force)
 {
-	return __ceph_do_getattr(inode, NULL, mask, force);
+	return __ceph_do_getattr(inode, NULL, mask, force, false);
 }
 extern int ceph_permission(struct mnt_idmap *idmap,
 			   struct inode *inode, int mask);

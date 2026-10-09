@@ -2193,7 +2193,7 @@ again:
 			mask = CEPH_STAT_CAP_INLINE_DATA;
 		}
 
-		statret = __ceph_do_getattr(inode, page, mask, !!page);
+		statret = __ceph_do_getattr(inode, page, mask, !!page, false);
 		if (statret < 0) {
 			if (page)
 				__free_page(page);
