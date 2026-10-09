@@ -6435,6 +6435,46 @@ void ceph_mdsc_force_umount(struct ceph_mds_client *mdsc)
 	mutex_unlock(&mdsc->mutex);
 }
 
+/*
+ * Called by ceph_force_reconnect() after the client address has been
+ * reset.  ceph_mdsc_force_umount() re-kicks waiting requests before
+ * the address is reset, and sessions that are not REJECTED keep their
+ * connection, so session opens may still go out with the old
+ * (blocklisted) address and be rejected.  Drop such sessions so that
+ * requests parked on them reopen sessions using the new address.
+ */
+void ceph_mdsc_drop_rejected_sessions(struct ceph_mds_client *mdsc)
+{
+	mutex_lock(&mdsc->mutex);
+
+	for (int mds = 0; mds < mdsc->max_sessions; mds++) {
+		struct ceph_mds_session *const session = __ceph_lookup_mds_session(mdsc, mds);
+		if (!session)
+			continue;
+
+		mutex_unlock(&mdsc->mutex);
+
+		/* wait for handle_session() to finish its REJECT cleanup */
+		mutex_lock(&session->s_mutex);
+		mutex_lock(&mdsc->mutex);
+		if (session->s_state == CEPH_MDS_SESSION_REJECTED &&
+		    !__verify_registered_session(mdsc, session)) {
+			pr_info_client(mdsc->fsc->client,
+				       "mds%d dropping session rejected during recovery\n",
+				       mds);
+			__unregister_session(mdsc, session);
+		}
+		mutex_unlock(&mdsc->mutex);
+		mutex_unlock(&session->s_mutex);
+		ceph_put_mds_session(session);
+
+		mutex_lock(&mdsc->mutex);
+	}
+
+	__wake_requests(mdsc, &mdsc->waiting_for_map);
+	mutex_unlock(&mdsc->mutex);
+}
+
 static void ceph_mdsc_stop(struct ceph_mds_client *mdsc)
 {
 	doutc(mdsc->fsc->client, "stop\n");

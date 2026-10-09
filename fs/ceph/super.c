@@ -1680,6 +1680,15 @@ int ceph_force_reconnect(struct super_block *sb)
 	fsc->blocklisted = false;
 	fsc->mount_state = CEPH_MOUNT_MOUNTED;
 
+	/*
+	 * A session may have been rejected for the old address while
+	 * we were resetting; handle_session() then set fsc->blocklisted,
+	 * which we just cleared.  Drop those sessions now.  Rejects that
+	 * arrive after this point set fsc->blocklisted again and trigger
+	 * another recovery.
+	 */
+	ceph_mdsc_drop_rejected_sessions(fsc->mdsc);
+
 	if (sb->s_root) {
 		err = __ceph_do_getattr(d_inode(sb->s_root), NULL,
 					CEPH_STAT_CAP_INODE, true);
