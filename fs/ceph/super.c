@@ -1691,7 +1691,11 @@ int ceph_force_reconnect(struct super_block *sb)
 
 	if (sb->s_root) {
 		err = __ceph_do_getattr(d_inode(sb->s_root), NULL,
-					CEPH_STAT_CAP_INODE, true);
+					CEPH_STAT_CAP_INODE, true, true);
+		if (err)
+			pr_warn_client(fsc->client,
+				       "failed to refresh root inode during recovery: %d\n",
+				       err);
 	}
 	return err;
 }

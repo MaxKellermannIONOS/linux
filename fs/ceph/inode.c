@@ -3052,7 +3052,7 @@ int ceph_try_to_choose_auth_mds(struct inode *inode, int mask)
  * do a getattr against an mds.
  */
 int __ceph_do_getattr(struct inode *inode, struct page *locked_page,
-		      int mask, bool force)
+		      int mask, bool force, bool fragile)
 {
 	struct ceph_fs_client *fsc = ceph_sb_to_fs_client(inode->i_sb);
 	struct ceph_client *cl = fsc->client;
@@ -3081,6 +3081,8 @@ int __ceph_do_getattr(struct inode *inode, struct page *locked_page,
 	req->r_num_caps = 1;
 	req->r_args.getattr.mask = cpu_to_le32(mask);
 	req->r_locked_page = locked_page;
+	if (fragile)
+		set_bit(CEPH_MDS_R_FRAGILE, &req->r_req_flags);
 	err = ceph_mdsc_do_request(mdsc, NULL, req);
 	if (locked_page && err == 0) {
 		u64 inline_version = req->r_reply_info.targeti.inline_version;
