@@ -162,8 +162,8 @@ static inline bool ceph_msgr2(struct ceph_client *client)
  */
 struct ceph_snap_context {
 	refcount_t nref;
-	u64 seq;
 	u32 num_snaps;
+	u64 seq;
 	u64 snaps[];
 };
 
