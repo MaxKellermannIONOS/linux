@@ -511,6 +511,27 @@ struct ceph_inode_xattrs_info {
 };
 
 /*
+ * Per-directory state, allocated only for directories (including
+ * snapshot directories); lives until the inode is freed.
+ */
+struct ceph_inode_dir_info {
+	atomic64_t release_count;
+	atomic64_t ordered_count;
+	atomic64_t complete_seq[2];
+	struct ceph_dir_layout layout;
+	struct ceph_file_layout cached_layout;	/* for async creates */
+	struct timespec64 rctime;
+	u64 rbytes, rfiles, rsubdirs;
+#ifdef CONFIG_CEPH_FS_SNAPSHOTS
+	u64 rsnaps;
+#endif
+	u64 files, subdirs;
+	s32 pin;
+	int fragtree_nsplits;
+	struct rb_root fragtree;
+};
+
+/*
  * Ceph inode.
  */
 struct ceph_inode_info {
@@ -534,32 +555,15 @@ struct ceph_inode_info {
 #endif
 
 	unsigned long i_ceph_flags;
-	atomic64_t i_release_count;
-	atomic64_t i_ordered_count;
-	atomic64_t i_complete_seq[2];
-
-	struct ceph_dir_layout i_dir_layout;
+	struct ceph_inode_dir_info *i_dir;
 	struct ceph_file_layout i_layout;
-	struct ceph_file_layout i_cached_layout;	// for async creates
 #ifdef CONFIG_FS_ENCRYPTION
 	char *i_symlink;
 #endif
 
-	/* for dirs */
-	struct timespec64 i_rctime;
-	u64 i_rbytes, i_rfiles, i_rsubdirs;
-#ifdef CONFIG_CEPH_FS_SNAPSHOTS
-	u64 i_rsnaps;
-#endif
-	u64 i_files, i_subdirs;
-
 	/* quotas */
 	u64 i_max_bytes, i_max_files;
 
-	s32 i_dir_pin;
-
-	int i_fragtree_nsplits;
-	struct rb_root i_fragtree;
 	struct mutex i_fragtree_mutex;
 
 	struct ceph_inode_xattrs_info i_xattrs;
@@ -931,32 +935,32 @@ static inline void __ceph_dir_set_complete(struct ceph_inode_info *ci,
 	 * atomic64_set() operations.
 	 */
 	smp_mb();
-	atomic64_set(&ci->i_complete_seq[0], release_count);
-	atomic64_set(&ci->i_complete_seq[1], ordered_count);
+	atomic64_set(&ci->i_dir->complete_seq[0], release_count);
+	atomic64_set(&ci->i_dir->complete_seq[1], ordered_count);
 }
 
 static inline void __ceph_dir_clear_complete(struct ceph_inode_info *ci)
 {
-	atomic64_inc(&ci->i_release_count);
+	atomic64_inc(&ci->i_dir->release_count);
 }
 
 static inline void __ceph_dir_clear_ordered(struct ceph_inode_info *ci)
 {
-	atomic64_inc(&ci->i_ordered_count);
+	atomic64_inc(&ci->i_dir->ordered_count);
 }
 
 static inline bool __ceph_dir_is_complete(struct ceph_inode_info *ci)
 {
-	return atomic64_read(&ci->i_complete_seq[0]) ==
-		atomic64_read(&ci->i_release_count);
+	return atomic64_read(&ci->i_dir->complete_seq[0]) ==
+		atomic64_read(&ci->i_dir->release_count);
 }
 
 static inline bool __ceph_dir_is_complete_ordered(struct ceph_inode_info *ci)
 {
-	return  atomic64_read(&ci->i_complete_seq[0]) ==
-		atomic64_read(&ci->i_release_count) &&
-		atomic64_read(&ci->i_complete_seq[1]) ==
-		atomic64_read(&ci->i_ordered_count);
+	return  atomic64_read(&ci->i_dir->complete_seq[0]) ==
+		atomic64_read(&ci->i_dir->release_count) &&
+		atomic64_read(&ci->i_dir->complete_seq[1]) ==
+		atomic64_read(&ci->i_dir->ordered_count);
 }
 
 static inline void ceph_dir_clear_complete(struct inode *inode)

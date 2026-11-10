@@ -39,6 +39,31 @@ static const struct inode_operations ceph_encrypted_symlink_iops;
 
 static void ceph_inode_work(struct work_struct *work);
 
+/* Publish once, before a new directory can acquire caps or be exposed. */
+static int ceph_alloc_dir_info(struct ceph_inode_info *ci)
+{
+	struct ceph_inode_dir_info *dir;
+
+	/* Pair with publication below before inspecting initialized fields. */
+	if (smp_load_acquire(&ci->i_dir))
+		return 0;
+
+	dir = kmem_cache_zalloc(ceph_inode_dir_cachep, GFP_NOFS);
+	if (!dir)
+		return -ENOMEM;
+	atomic64_set(&dir->release_count, 1);
+	atomic64_set(&dir->ordered_count, 1);
+	atomic64_set(&dir->complete_seq[0], 0);
+	atomic64_set(&dir->complete_seq[1], 0);
+	dir->pin = -ENODATA;
+	dir->fragtree = RB_ROOT;
+
+	/* Different MDS replies can fill the same inode concurrently. */
+	if (cmpxchg(&ci->i_dir, NULL, dir))
+		kmem_cache_free(ceph_inode_dir_cachep, dir);
+	return 0;
+}
+
 /* Keep ciphertext separate from the plaintext cached in i_link. */
 static char *ceph_get_symlink(struct ceph_inode_info *ci)
 {
@@ -161,6 +186,11 @@ struct inode *ceph_new_inode(struct inode *dir, struct dentry *dentry,
 	}
 
 	inode->i_state = 0;
+	if (S_ISDIR(*mode)) {
+		err = ceph_alloc_dir_info(ceph_inode(inode));
+		if (err)
+			goto out_err;
+	}
 	inode->i_mode = *mode;
 
 	err = ceph_security_init_secctx(dentry, *mode, as_ctx);
@@ -263,13 +293,17 @@ struct inode *ceph_get_snapdir(struct inode *parent)
 		goto err;
 	}
 
+	ret = ceph_alloc_dir_info(ci);
+	if (ret)
+		goto err;
+
 	inode->i_mode = fsopt->snapdir_mode == (umode_t)-1 ? parent->i_mode : (fsopt->snapdir_mode | S_IFDIR);
 	inode->i_uid = uid_eq(fsopt->snapdir_uid, INVALID_UID) ? parent->i_uid : fsopt->snapdir_uid;
 	inode->i_gid = gid_eq(fsopt->snapdir_gid, INVALID_GID) ? parent->i_gid : fsopt->snapdir_gid;
 	inode_set_mtime_to_ts(inode, inode_get_mtime(parent));
 	inode_set_ctime_to_ts(inode, inode_get_ctime(parent));
 	inode_set_atime_to_ts(inode, inode_get_atime(parent));
-	ci->i_rbytes = 0;
+	ci->i_dir->rbytes = 0;
 	ci->i_btime = ceph_inode(parent)->i_btime;
 
 #ifdef CONFIG_FS_ENCRYPTION
@@ -337,7 +371,7 @@ static struct ceph_inode_frag *__get_or_create_frag(struct ceph_inode_info *ci,
 	struct ceph_inode_frag *frag;
 	int c;
 
-	p = &ci->i_fragtree.rb_node;
+	p = &ci->i_dir->fragtree.rb_node;
 	while (*p) {
 		parent = *p;
 		frag = rb_entry(parent, struct ceph_inode_frag, node);
@@ -360,7 +394,7 @@ static struct ceph_inode_frag *__get_or_create_frag(struct ceph_inode_info *ci,
 	frag->ndist = 0;
 
 	rb_link_node(&frag->node, parent, p);
-	rb_insert_color(&frag->node, &ci->i_fragtree);
+	rb_insert_color(&frag->node, &ci->i_dir->fragtree);
 
 	doutc(cl, "added %p %llx.%llx frag %x\n", inode, ceph_vinop(inode), f);
 	return frag;
@@ -371,7 +405,7 @@ static struct ceph_inode_frag *__get_or_create_frag(struct ceph_inode_info *ci,
  */
 struct ceph_inode_frag *__ceph_find_frag(struct ceph_inode_info *ci, u32 f)
 {
-	struct rb_node *n = ci->i_fragtree.rb_node;
+	struct rb_node *n = ci->i_dir->fragtree.rb_node;
 
 	while (n) {
 		struct ceph_inode_frag *frag =
@@ -481,7 +515,7 @@ static int ceph_fill_dirfrag(struct inode *inode,
 			/* tree leaf, remove */
 			doutc(cl, "removed %p %llx.%llx frag %x (no ref)\n",
 			      inode, ceph_vinop(inode), id);
-			rb_erase(&frag->node, &ci->i_fragtree);
+			rb_erase(&frag->node, &ci->i_dir->fragtree);
 			kfree(frag);
 		} else {
 			/* tree branch, keep and clear */
@@ -549,15 +583,15 @@ static int ceph_fill_fragtree(struct inode *inode,
 
 	mutex_lock(&ci->i_fragtree_mutex);
 	nsplits = le32_to_cpu(fragtree->nsplits);
-	if (nsplits != ci->i_fragtree_nsplits) {
+	if (nsplits != ci->i_dir->fragtree_nsplits) {
 		update = true;
 	} else if (nsplits) {
 		i = get_random_u32_below(nsplits);
 		id = le32_to_cpu(fragtree->splits[i].frag);
 		if (!__ceph_find_frag(ci, id))
 			update = true;
-	} else if (!RB_EMPTY_ROOT(&ci->i_fragtree)) {
-		rb_node = rb_first(&ci->i_fragtree);
+	} else if (!RB_EMPTY_ROOT(&ci->i_dir->fragtree)) {
+		rb_node = rb_first(&ci->i_dir->fragtree);
 		frag = rb_entry(rb_node, struct ceph_inode_frag, node);
 		if (frag->frag != ceph_frag_make(0, 0) || rb_next(rb_node))
 			update = true;
@@ -576,7 +610,7 @@ static int ceph_fill_fragtree(struct inode *inode,
 	}
 
 	doutc(cl, "%p %llx.%llx\n", inode, ceph_vinop(inode));
-	rb_node = rb_first(&ci->i_fragtree);
+	rb_node = rb_first(&ci->i_dir->fragtree);
 	for (i = 0; i < nsplits; i++) {
 		id = le32_to_cpu(fragtree->splits[i].frag);
 		split_by = le32_to_cpu(fragtree->splits[i].by);
@@ -600,9 +634,9 @@ static int ceph_fill_fragtree(struct inode *inode,
 			/* delete stale split/leaf node */
 			if (frag->split_by > 0 ||
 			    !is_frag_child(frag->frag, prev_frag)) {
-				rb_erase(&frag->node, &ci->i_fragtree);
+				rb_erase(&frag->node, &ci->i_dir->fragtree);
 				if (frag->split_by > 0)
-					ci->i_fragtree_nsplits--;
+					ci->i_dir->fragtree_nsplits--;
 				kfree(frag);
 			}
 			frag = NULL;
@@ -613,7 +647,7 @@ static int ceph_fill_fragtree(struct inode *inode,
 				continue;
 		}
 		if (frag->split_by == 0)
-			ci->i_fragtree_nsplits++;
+			ci->i_dir->fragtree_nsplits++;
 		frag->split_by = split_by;
 		doutc(cl, " frag %x split by %d\n", frag->frag, frag->split_by);
 		prev_frag = frag;
@@ -624,9 +658,9 @@ static int ceph_fill_fragtree(struct inode *inode,
 		/* delete stale split/leaf node */
 		if (frag->split_by > 0 ||
 		    !is_frag_child(frag->frag, prev_frag)) {
-			rb_erase(&frag->node, &ci->i_fragtree);
+			rb_erase(&frag->node, &ci->i_dir->fragtree);
 			if (frag->split_by > 0)
-				ci->i_fragtree_nsplits--;
+				ci->i_dir->fragtree_nsplits--;
 			kfree(frag);
 		}
 	}
@@ -659,10 +693,7 @@ struct inode *ceph_alloc_inode(struct super_block *sb)
 	ceph_set_inline_version(ci, 0);
 	ci->i_time_warp_seq = 0;
 	ci->i_ceph_flags = 0;
-	atomic64_set(&ci->i_ordered_count, 1);
-	atomic64_set(&ci->i_release_count, 1);
-	atomic64_set(&ci->i_complete_seq[0], 0);
-	atomic64_set(&ci->i_complete_seq[1], 0);
+	ci->i_dir = NULL;
 #ifdef CONFIG_FS_ENCRYPTION
 	ci->i_symlink = NULL;
 #endif
@@ -670,11 +701,8 @@ struct inode *ceph_alloc_inode(struct super_block *sb)
 	ci->i_max_bytes = 0;
 	ci->i_max_files = 0;
 
-	memset(&ci->i_dir_layout, 0, sizeof(ci->i_dir_layout));
-	memset(&ci->i_cached_layout, 0, sizeof(ci->i_cached_layout));
 	RCU_INIT_POINTER(ci->i_layout.pool_ns, NULL);
 
-	ci->i_fragtree = RB_ROOT;
 	mutex_init(&ci->i_fragtree_mutex);
 
 	ci->i_xattrs.blob = NULL;
@@ -762,6 +790,8 @@ void ceph_free_inode(struct inode *inode)
 		kfree(inode->i_link);
 #endif
 	fscrypt_free_inode(inode);
+	if (ci->i_dir)
+		kmem_cache_free(ceph_inode_dir_cachep, ci->i_dir);
 	kmem_cache_free(ceph_inode_cachep, ci);
 }
 
@@ -806,12 +836,14 @@ void ceph_evict_inode(struct inode *inode)
 		}
 	}
 
-	while ((n = rb_first(&ci->i_fragtree)) != NULL) {
-		frag = rb_entry(n, struct ceph_inode_frag, node);
-		rb_erase(n, &ci->i_fragtree);
-		kfree(frag);
+	if (ci->i_dir) {
+		while ((n = rb_first(&ci->i_dir->fragtree)) != NULL) {
+			frag = rb_entry(n, struct ceph_inode_frag, node);
+			rb_erase(n, &ci->i_dir->fragtree);
+			kfree(frag);
+		}
+		ci->i_dir->fragtree_nsplits = 0;
 	}
-	ci->i_fragtree_nsplits = 0;
 
 	__ceph_destroy_xattrs(ci);
 	if (ci->i_xattrs.blob)
@@ -820,7 +852,8 @@ void ceph_evict_inode(struct inode *inode)
 		ceph_buffer_put(ci->i_xattrs.prealloc_blob);
 
 	ceph_put_string(rcu_dereference_raw(ci->i_layout.pool_ns));
-	ceph_put_string(rcu_dereference_raw(ci->i_cached_layout.pool_ns));
+	if (ci->i_dir)
+		ceph_put_string(rcu_dereference_raw(ci->i_dir->cached_layout.pool_ns));
 }
 
 static inline blkcnt_t calc_inode_blocks(u64 size)
@@ -1051,6 +1084,11 @@ int ceph_fill_inode(struct inode *inode, struct page *locked_page,
 
 	/* Once I_NEW is cleared, we can't change type or dev numbers */
 	if (inode->i_state & I_NEW) {
+		if (S_ISDIR(mode)) {
+			err = ceph_alloc_dir_info(ci);
+			if (err)
+				return err;
+		}
 		inode->i_mode = mode;
 	} else {
 		if (inode_wrong_type(inode, mode)) {
@@ -1175,9 +1213,10 @@ int ceph_fill_inode(struct inode *inode, struct page *locked_page,
 				&ctime, &mtime, &atime);
 	}
 
-	if (new_version || (info_caps & CEPH_CAP_FILE_SHARED)) {
-		ci->i_files = le64_to_cpu(info->files);
-		ci->i_subdirs = le64_to_cpu(info->subdirs);
+	if (S_ISDIR(inode->i_mode) &&
+	    (new_version || (info_caps & CEPH_CAP_FILE_SHARED))) {
+		ci->i_dir->files = le64_to_cpu(info->files);
+		ci->i_dir->subdirs = le64_to_cpu(info->subdirs);
 	}
 
 	if (new_version ||
@@ -1226,15 +1265,15 @@ int ceph_fill_inode(struct inode *inode, struct page *locked_page,
 	 * the inode info is from auth mds */
 	if (new_version || (info->cap.flags & CEPH_CAP_FLAG_AUTH)) {
 		if (S_ISDIR(inode->i_mode)) {
-			ci->i_dir_layout = iinfo->dir_layout;
-			ci->i_rbytes = le64_to_cpu(info->rbytes);
-			ci->i_rfiles = le64_to_cpu(info->rfiles);
-			ci->i_rsubdirs = le64_to_cpu(info->rsubdirs);
-			ci->i_dir_pin = iinfo->dir_pin;
+			ci->i_dir->layout = iinfo->dir_layout;
+			ci->i_dir->rbytes = le64_to_cpu(info->rbytes);
+			ci->i_dir->rfiles = le64_to_cpu(info->rfiles);
+			ci->i_dir->rsubdirs = le64_to_cpu(info->rsubdirs);
+			ci->i_dir->pin = iinfo->dir_pin;
 #ifdef CONFIG_CEPH_FS_SNAPSHOTS
-			ci->i_rsnaps = iinfo->rsnaps;
+			ci->i_dir->rsnaps = iinfo->rsnaps;
 #endif
-			ceph_decode_timespec64(&ci->i_rctime, &info->rctime);
+			ceph_decode_timespec64(&ci->i_dir->rctime, &info->rctime);
 		}
 	}
 
@@ -1355,7 +1394,7 @@ int ceph_fill_inode(struct inode *inode, struct page *locked_page,
 
 			/* set dir completion flag? */
 			if (S_ISDIR(inode->i_mode) &&
-			    ci->i_files == 0 && ci->i_subdirs == 0 &&
+			    ci->i_dir->files == 0 && ci->i_dir->subdirs == 0 &&
 			    (info_caps & CEPH_CAP_FILE_SHARED) &&
 			    (issued & CEPH_CAP_FILE_EXCL) == 0 &&
 			    !__ceph_dir_is_complete(ci)) {
@@ -1363,8 +1402,8 @@ int ceph_fill_inode(struct inode *inode, struct page *locked_page,
 				      inode);
 				i_size_write(inode, 0);
 				__ceph_dir_set_complete(ci,
-					atomic64_read(&ci->i_release_count),
-					atomic64_read(&ci->i_ordered_count));
+					atomic64_read(&ci->i_dir->release_count),
+					atomic64_read(&ci->i_dir->ordered_count));
 			}
 
 			wake = true;
@@ -1411,7 +1450,7 @@ int ceph_fill_inode(struct inode *inode, struct page *locked_page,
 		ceph_fill_fragtree(inode, &info->fragtree, dirinfo);
 
 	/* update delegation info? */
-	if (dirinfo)
+	if (dirinfo && S_ISDIR(inode->i_mode))
 		ceph_fill_dirfrag(inode, dirinfo);
 
 	err = 0;
@@ -1996,8 +2035,8 @@ static int fill_readdir_cache(struct inode *dir, struct dentry *dn,
 			memset(ctl->dentries, 0, PAGE_SIZE);
 	}
 
-	if (req->r_dir_release_cnt == atomic64_read(&ci->i_release_count) &&
-	    req->r_dir_ordered_cnt == atomic64_read(&ci->i_ordered_count)) {
+	if (req->r_dir_release_cnt == atomic64_read(&ci->i_dir->release_count) &&
+	    req->r_dir_ordered_cnt == atomic64_read(&ci->i_dir->ordered_count)) {
 		doutc(cl, "dn %p idx %d\n", dn, ctl->index);
 		ctl->dentries[idx] = dn;
 		ctl->index++;
@@ -2030,7 +2069,7 @@ int ceph_readdir_prepopulate(struct ceph_mds_request *req,
 
 	if (rinfo->hash_order) {
 		if (req->r_path2) {
-			last_hash = ceph_str_hash(ci->i_dir_layout.dl_dir_hash,
+			last_hash = ceph_str_hash(ci->i_dir->layout.dl_dir_hash,
 						  req->r_path2,
 						  strlen(req->r_path2));
 			last_hash = ceph_frag_value(last_hash);
@@ -2064,9 +2103,9 @@ int ceph_readdir_prepopulate(struct ceph_mds_request *req,
 			/* note dir version at start of readdir so we can
 			 * tell if any dentries get dropped */
 			req->r_dir_release_cnt =
-				atomic64_read(&ci->i_release_count);
+				atomic64_read(&ci->i_dir->release_count);
 			req->r_dir_ordered_cnt =
-				atomic64_read(&ci->i_ordered_count);
+				atomic64_read(&ci->i_dir->ordered_count);
 			req->r_readdir_cache_idx = 0;
 		}
 	}
@@ -3205,7 +3244,7 @@ static int statx_to_caps(u32 want, umode_t mode)
 
 	if (want & (STATX_NLINK|STATX_CTIME|STATX_CHANGE_COOKIE)) {
 		/*
-		 * The link count for directories depends on inode->i_subdirs,
+		 * The link count for directories depends on their subdirectory count,
 		 * and that is only updated when Fs caps are held.
 		 */
 		if (S_ISDIR(mode))
@@ -3272,7 +3311,7 @@ int ceph_getattr(struct mnt_idmap *idmap, const struct path *path,
 
 	if (S_ISDIR(inode->i_mode)) {
 		if (ceph_test_mount_opt(ceph_sb_to_fs_client(sb), RBYTES)) {
-			stat->size = ci->i_rbytes;
+			stat->size = ci->i_dir->rbytes;
 		} else if (ceph_snap(inode) == CEPH_SNAPDIR) {
 			struct ceph_inode_info *pci;
 			struct ceph_snap_realm *realm;
@@ -3292,7 +3331,7 @@ int ceph_getattr(struct mnt_idmap *idmap, const struct path *path,
 			spin_unlock(&pci->i_ceph_lock);
 			iput(parent);
 		} else {
-			stat->size = ci->i_files + ci->i_subdirs;
+			stat->size = ci->i_dir->files + ci->i_dir->subdirs;
 		}
 		stat->blocks = 0;
 		stat->blksize = 65536;
@@ -3303,7 +3342,7 @@ int ceph_getattr(struct mnt_idmap *idmap, const struct path *path,
 		 */
 		if (stat->nlink == 1)
 			/* '.' + '..' + subdirs */
-			stat->nlink = 1 + 1 + ci->i_subdirs;
+			stat->nlink = 1 + 1 + ci->i_dir->subdirs;
 	}
 
 	stat->attributes |= STATX_ATTR_CHANGE_MONOTONIC;

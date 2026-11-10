@@ -497,7 +497,7 @@ static int parse_reply_info_readdir(void **p, void *end,
 		doutc(cl, "parsed dir dname '%.*s'\n", _name_len, _name);
 
 		if (info->hash_order)
-			rde->raw_hash = ceph_str_hash(ci->i_dir_layout.dl_dir_hash,
+			rde->raw_hash = ceph_str_hash(ci->i_dir->layout.dl_dir_hash,
 						      _name, _name_len);
 
 		/* dentry lease */
@@ -2678,7 +2678,7 @@ int ceph_alloc_readdir_reply_buffer(struct ceph_mds_request *req,
 	int order;
 
 	spin_lock(&ci->i_ceph_lock);
-	num_entries = ci->i_files + ci->i_subdirs;
+	num_entries = ci->i_dir->files + ci->i_dir->subdirs;
 	spin_unlock(&ci->i_ceph_lock);
 	num_entries = max(num_entries, 1U);
 	num_entries = min(num_entries, opt->max_readdir);
@@ -4999,8 +4999,8 @@ static int reconnect_caps_cb(struct inode *inode, int mds, void *arg)
 	/* These are lost when the session goes away */
 	if (S_ISDIR(inode->i_mode)) {
 		if (cap->issued & CEPH_CAP_DIR_CREATE) {
-			ceph_put_string(rcu_dereference_raw(ci->i_cached_layout.pool_ns));
-			memset(&ci->i_cached_layout, 0, sizeof(ci->i_cached_layout));
+			ceph_put_string(rcu_dereference_raw(ci->i_dir->cached_layout.pool_ns));
+			memset(&ci->i_dir->cached_layout, 0, sizeof(ci->i_dir->cached_layout));
 		}
 		cap->issued &= ~CEPH_CAP_ANY_DIR_OPS;
 	}

@@ -127,7 +127,7 @@ static bool ceph_crypt_empty_dir(struct inode *inode)
 {
 	struct ceph_inode_info *ci = ceph_inode(inode);
 
-	return ci->i_rsubdirs + ci->i_rfiles == 1;
+	return ci->i_dir->rsubdirs + ci->i_dir->rfiles == 1;
 }
 
 static const union fscrypt_policy *ceph_get_dummy_policy(struct super_block *sb)

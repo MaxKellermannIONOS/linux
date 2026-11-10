@@ -944,6 +944,7 @@ static void destroy_fs_client(struct ceph_fs_client *fsc)
  * caches
  */
 struct kmem_cache *ceph_inode_cachep;
+struct kmem_cache *ceph_inode_dir_cachep;
 struct kmem_cache *ceph_cap_cachep;
 struct kmem_cache *ceph_cap_snap_cachep;
 struct kmem_cache *ceph_cap_flush_cachep;
@@ -971,6 +972,11 @@ static int __init init_caches(void)
 				      ceph_inode_init_once);
 	if (!ceph_inode_cachep)
 		return -ENOMEM;
+
+	ceph_inode_dir_cachep = KMEM_CACHE(ceph_inode_dir_info,
+					   SLAB_RECLAIM_ACCOUNT | SLAB_ACCOUNT);
+	if (!ceph_inode_dir_cachep)
+		goto bad_inode_dir;
 
 	ceph_cap_cachep = KMEM_CACHE(ceph_cap, 0);
 	if (!ceph_cap_cachep)
@@ -1029,6 +1035,8 @@ bad_cap_flush:
 bad_cap_snap:
 	kmem_cache_destroy(ceph_cap_cachep);
 bad_cap:
+	kmem_cache_destroy(ceph_inode_dir_cachep);
+bad_inode_dir:
 	kmem_cache_destroy(ceph_inode_cachep);
 	return error;
 }
@@ -1041,6 +1049,7 @@ static void destroy_caches(void)
 	 */
 	rcu_barrier();
 
+	kmem_cache_destroy(ceph_inode_dir_cachep);
 	kmem_cache_destroy(ceph_inode_cachep);
 	kmem_cache_destroy(ceph_cap_cachep);
 	kmem_cache_destroy(ceph_cap_snap_cachep);

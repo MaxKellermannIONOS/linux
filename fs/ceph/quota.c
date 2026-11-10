@@ -68,10 +68,19 @@ void ceph_handle_quota(struct ceph_mds_client *mdsc,
 	}
 	ci = ceph_inode(inode);
 
+	/*
+	 * Quotas and recursive statistics only exist for directories,
+	 * and only directories have i_dir.
+	 */
+	if (!S_ISDIR(inode->i_mode)) {
+		ceph_iput_async(inode);
+		goto out;
+	}
+
 	spin_lock(&ci->i_ceph_lock);
-	ci->i_rbytes = le64_to_cpu(h->rbytes);
-	ci->i_rfiles = le64_to_cpu(h->rfiles);
-	ci->i_rsubdirs = le64_to_cpu(h->rsubdirs);
+	ci->i_dir->rbytes = le64_to_cpu(h->rbytes);
+	ci->i_dir->rfiles = le64_to_cpu(h->rfiles);
+	ci->i_dir->rsubdirs = le64_to_cpu(h->rsubdirs);
 	__ceph_update_quota(ci, le64_to_cpu(h->max_bytes),
 		            le64_to_cpu(h->max_files));
 	spin_unlock(&ci->i_ceph_lock);
@@ -366,12 +375,15 @@ restart:
 		}
 		ci = ceph_inode(in);
 		spin_lock(&ci->i_ceph_lock);
-		if (op == QUOTA_CHECK_MAX_FILES_OP) {
+		if (!ci->i_dir) {
+			max = 0;
+			rvalue = 0;
+		} else if (op == QUOTA_CHECK_MAX_FILES_OP) {
 			max = ci->i_max_files;
-			rvalue = ci->i_rfiles + ci->i_rsubdirs;
+			rvalue = ci->i_dir->rfiles + ci->i_dir->rsubdirs;
 		} else {
 			max = ci->i_max_bytes;
-			rvalue = ci->i_rbytes;
+			rvalue = ci->i_dir->rbytes;
 		}
 		spin_unlock(&ci->i_ceph_lock);
 		switch (op) {
@@ -518,13 +530,13 @@ bool ceph_quota_update_statfs(struct ceph_fs_client *fsc, struct kstatfs *buf)
 	if (in) {
 		ci = ceph_inode(in);
 		spin_lock(&ci->i_ceph_lock);
-		if (ci->i_max_bytes) {
+		if (ci->i_dir && ci->i_max_bytes) {
 			total = ci->i_max_bytes >> CEPH_BLOCK_SHIFT;
-			used = ci->i_rbytes >> CEPH_BLOCK_SHIFT;
+			used = ci->i_dir->rbytes >> CEPH_BLOCK_SHIFT;
 			/* For quota size less than 4MB, use 4KB block size */
 			if (!total) {
 				total = ci->i_max_bytes >> CEPH_4K_BLOCK_SHIFT;
-				used = ci->i_rbytes >> CEPH_4K_BLOCK_SHIFT;
+				used = ci->i_dir->rbytes >> CEPH_4K_BLOCK_SHIFT;
 	                        buf->f_frsize = 1 << CEPH_4K_BLOCK_SHIFT;
 			}
 			/* It is possible for a quota to be exceeded.
@@ -536,7 +548,7 @@ bool ceph_quota_update_statfs(struct ceph_fs_client *fsc, struct kstatfs *buf)
 			 * and total=free=4KB, used=0 otherwise */
 			if (!total) {
 				total = 1;
-				free = ci->i_max_bytes > ci->i_rbytes ? 1 : 0;
+				free = ci->i_max_bytes > ci->i_dir->rbytes ? 1 : 0;
 	                        buf->f_frsize = 1 << CEPH_4K_BLOCK_SHIFT;
 			}
 		}

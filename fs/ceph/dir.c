@@ -617,11 +617,11 @@ more:
 	 * were released during the whole readdir, and we should have
 	 * the complete dir contents in our cache.
 	 */
-	if (atomic64_read(&ci->i_release_count) ==
+	if (atomic64_read(&ci->i_dir->release_count) ==
 					dfi->dir_release_count) {
 		spin_lock(&ci->i_ceph_lock);
 		if (dfi->dir_ordered_count ==
-				atomic64_read(&ci->i_ordered_count)) {
+				atomic64_read(&ci->i_dir->ordered_count)) {
 			doutc(cl, " marking %p %llx.%llx complete and ordered\n",
 			      inode, ceph_vinop(inode));
 			/* use i_size to track number of entries in
@@ -2191,15 +2191,15 @@ static ssize_t ceph_read_dir(struct file *file, char __user *buf, size_t size,
 				" rsubdirs: %20lld\n"
 				"rbytes:    %20lld\n"
 				"rctime:    %10lld.%09ld\n",
-				ci->i_files + ci->i_subdirs,
-				ci->i_files,
-				ci->i_subdirs,
-				ci->i_rfiles + ci->i_rsubdirs,
-				ci->i_rfiles,
-				ci->i_rsubdirs,
-				ci->i_rbytes,
-				ci->i_rctime.tv_sec,
-				ci->i_rctime.tv_nsec);
+				ci->i_dir->files + ci->i_dir->subdirs,
+				ci->i_dir->files,
+				ci->i_dir->subdirs,
+				ci->i_dir->rfiles + ci->i_dir->rsubdirs,
+				ci->i_dir->rfiles,
+				ci->i_dir->rsubdirs,
+				ci->i_dir->rbytes,
+				ci->i_dir->rctime.tv_sec,
+				ci->i_dir->rctime.tv_nsec);
 	}
 
 	if (*ppos >= dfi->dir_info_len)
@@ -2223,14 +2223,14 @@ unsigned ceph_dentry_hash(struct inode *dir, struct dentry *dn)
 	struct ceph_inode_info *dci = ceph_inode(dir);
 	unsigned hash;
 
-	switch (dci->i_dir_layout.dl_dir_hash) {
+	switch (dci->i_dir->layout.dl_dir_hash) {
 	case 0:	/* for backward compat */
 	case CEPH_STR_HASH_LINUX:
 		return dn->d_name.hash;
 
 	default:
 		spin_lock(&dn->d_lock);
-		hash = ceph_str_hash(dci->i_dir_layout.dl_dir_hash,
+		hash = ceph_str_hash(dci->i_dir->layout.dl_dir_hash,
 				     dn->d_name.name, dn->d_name.len);
 		spin_unlock(&dn->d_lock);
 		return hash;
