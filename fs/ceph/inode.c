@@ -39,6 +39,25 @@ static const struct inode_operations ceph_encrypted_symlink_iops;
 
 static void ceph_inode_work(struct work_struct *work);
 
+/* Keep ciphertext separate from the plaintext cached in i_link. */
+static char *ceph_get_symlink(struct ceph_inode_info *ci)
+{
+#ifdef CONFIG_FS_ENCRYPTION
+	return ci->i_symlink;
+#else
+	return ci->netfs.inode.i_link;
+#endif
+}
+
+static void ceph_set_symlink(struct ceph_inode_info *ci, char *sym)
+{
+#ifdef CONFIG_FS_ENCRYPTION
+	ci->i_symlink = sym;
+#else
+	ci->netfs.inode.i_link = sym;
+#endif
+}
+
 /*
  * find or create an inode, given the ceph ino number
  */
@@ -644,7 +663,9 @@ struct inode *ceph_alloc_inode(struct super_block *sb)
 	atomic64_set(&ci->i_release_count, 1);
 	atomic64_set(&ci->i_complete_seq[0], 0);
 	atomic64_set(&ci->i_complete_seq[1], 0);
+#ifdef CONFIG_FS_ENCRYPTION
 	ci->i_symlink = NULL;
+#endif
 
 	ci->i_max_bytes = 0;
 	ci->i_max_files = 0;
@@ -733,9 +754,12 @@ void ceph_free_inode(struct inode *inode)
 {
 	struct ceph_inode_info *ci = ceph_inode(inode);
 
-	kfree(ci->i_symlink);
 #ifdef CONFIG_FS_ENCRYPTION
+	kfree(ci->i_symlink);
 	kfree(ci->fscrypt_auth);
+#else
+	if (S_ISLNK(inode->i_mode))
+		kfree(inode->i_link);
 #endif
 	fscrypt_free_inode(inode);
 	kmem_cache_free(ceph_inode_cachep, ci);
@@ -1250,7 +1274,7 @@ int ceph_fill_inode(struct inode *inode, struct page *locked_page,
 		inode->i_fop = &ceph_file_fops;
 		break;
 	case S_IFLNK:
-		if (!ci->i_symlink) {
+		if (!ceph_get_symlink(ci)) {
 			u32 symlen = iinfo->symlink_len;
 			char *sym;
 
@@ -1291,8 +1315,8 @@ int ceph_fill_inode(struct inode *inode, struct page *locked_page,
 			}
 
 			spin_lock(&ci->i_ceph_lock);
-			if (!ci->i_symlink)
-				ci->i_symlink = sym;
+			if (!ceph_get_symlink(ci))
+				ceph_set_symlink(ci, sym);
 			else
 				kfree(sym); /* lost a race */
 		}
@@ -1304,7 +1328,7 @@ int ceph_fill_inode(struct inode *inode, struct page *locked_page,
 			 */
 			inode->i_op = &ceph_encrypted_symlink_iops;
 		} else {
-			inode->i_link = ci->i_symlink;
+			inode->i_link = ceph_get_symlink(ci);
 			inode->i_op = &ceph_symlink_iops;
 		}
 		break;
@@ -2444,7 +2468,7 @@ static const char *ceph_encrypted_get_link(struct dentry *dentry,
 	if (!dentry)
 		return ERR_PTR(-ECHILD);
 
-	return fscrypt_get_symlink(inode, ci->i_symlink, i_size_read(inode),
+	return fscrypt_get_symlink(inode, ceph_get_symlink(ci), i_size_read(inode),
 				   done);
 }
 
