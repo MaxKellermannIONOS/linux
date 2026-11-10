@@ -1470,8 +1470,8 @@ static void __update_dentry_lease(struct inode *dir, struct dentry *dentry,
 		di->lease_session = ceph_get_mds_session(session);
 	di->lease_gen = atomic_read(&session->s_cap_gen);
 	di->lease_seq = le32_to_cpu(lease->seq);
-	di->lease_renew_after = half_ttl;
-	di->lease_renew_from = 0;
+	di->lease_renew_at = half_ttl;
+	di->flags &= ~CEPH_DENTRY_LEASE_RENEWING;
 	di->time = ttl;
 
 	__ceph_dentry_lease_touch(di);

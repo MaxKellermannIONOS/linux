@@ -5750,16 +5750,15 @@ static void handle_lease(struct ceph_mds_client *mdsc,
 	case CEPH_MDS_LEASE_RENEW:
 		if (di->lease_session == session &&
 		    di->lease_gen == atomic_read(&session->s_cap_gen) &&
-		    di->lease_renew_from &&
-		    di->lease_renew_after == 0) {
+		    di->lease_renew_at &&
+		    (di->flags & CEPH_DENTRY_LEASE_RENEWING)) {
 			unsigned long duration =
 				msecs_to_jiffies(le32_to_cpu(h->duration_ms));
 
 			di->lease_seq = seq;
-			di->time = di->lease_renew_from + duration;
-			di->lease_renew_after = di->lease_renew_from +
-				(duration >> 1);
-			di->lease_renew_from = 0;
+			di->time = di->lease_renew_at + duration;
+			di->lease_renew_at += duration >> 1;
+			di->flags &= ~CEPH_DENTRY_LEASE_RENEWING;
 		}
 		break;
 	}

@@ -1880,8 +1880,9 @@ static int dentry_lease_is_valid(struct dentry *dentry, unsigned int flags)
 	if (di && __dentry_lease_is_valid(di)) {
 		valid = 1;
 
-		if (di->lease_renew_after &&
-		    time_after(jiffies, di->lease_renew_after)) {
+		if (!(di->flags & CEPH_DENTRY_LEASE_RENEWING) &&
+		    di->lease_renew_at &&
+		    time_after(jiffies, di->lease_renew_at)) {
 			/*
 			 * We should renew. If we're in RCU walk mode
 			 * though, we can't do that so just return
@@ -1892,8 +1893,8 @@ static int dentry_lease_is_valid(struct dentry *dentry, unsigned int flags)
 			} else {
 				session = ceph_get_mds_session(di->lease_session);
 				seq = di->lease_seq;
-				di->lease_renew_after = 0;
-				di->lease_renew_from = jiffies;
+				di->flags |= CEPH_DENTRY_LEASE_RENEWING;
+				di->lease_renew_at = jiffies;
 			}
 		}
 	}
