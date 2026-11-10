@@ -488,10 +488,10 @@ cache_file_layout(struct inode *dst, struct inode *src)
 
 	spin_lock(&cdst->i_ceph_lock);
 	if ((__ceph_caps_issued(cdst, NULL) & CEPH_CAP_DIR_CREATE) &&
-	    !ceph_file_layout_is_valid(&cdst->i_cached_layout)) {
-		memcpy(&cdst->i_cached_layout, &csrc->i_layout,
-			sizeof(cdst->i_cached_layout));
-		rcu_assign_pointer(cdst->i_cached_layout.pool_ns,
+	    !ceph_file_layout_is_valid(&cdst->i_dir->cached_layout)) {
+		memcpy(&cdst->i_dir->cached_layout, &csrc->i_layout,
+		       sizeof(cdst->i_dir->cached_layout));
+		rcu_assign_pointer(cdst->i_dir->cached_layout.pool_ns,
 				   ceph_try_get_string(csrc->i_layout.pool_ns));
 	}
 	spin_unlock(&cdst->i_ceph_lock);
@@ -520,7 +520,7 @@ static int try_prep_async_create(struct inode *dir, struct dentry *dentry,
 	if (xa_empty(&ci->i_auth_cap->session->s_delegated_inos))
 		goto no_async;
 
-	if (!ceph_file_layout_is_valid(&ci->i_cached_layout))
+	if (!ceph_file_layout_is_valid(&ci->i_dir->cached_layout))
 		goto no_async;
 
 	if ((__ceph_caps_issued(ci, NULL) & want) != want)
@@ -543,9 +543,9 @@ static int try_prep_async_create(struct inode *dir, struct dentry *dentry,
 
 	*pino = ino;
 	ceph_take_cap_refs(ci, want, false);
-	memcpy(lo, &ci->i_cached_layout, sizeof(*lo));
+	memcpy(lo, &ci->i_dir->cached_layout, sizeof(*lo));
 	rcu_assign_pointer(lo->pool_ns,
-			   ceph_try_get_string(ci->i_cached_layout.pool_ns));
+			   ceph_try_get_string(ci->i_dir->cached_layout.pool_ns));
 	got = want;
 no_async:
 	spin_unlock(&ci->i_ceph_lock);

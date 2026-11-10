@@ -613,8 +613,8 @@ static void __check_cap_issue(struct ceph_inode_info *ci, struct ceph_cap *cap,
 	/* Wipe saved layout if we're losing DIR_CREATE caps */
 	if (S_ISDIR(ci->netfs.inode.i_mode) && (had & CEPH_CAP_DIR_CREATE) &&
 		!(issued & CEPH_CAP_DIR_CREATE)) {
-	     ceph_put_string(rcu_dereference_raw(ci->i_cached_layout.pool_ns));
-	     memset(&ci->i_cached_layout, 0, sizeof(ci->i_cached_layout));
+		ceph_put_string(rcu_dereference_raw(ci->i_dir->cached_layout.pool_ns));
+		memset(&ci->i_dir->cached_layout, 0, sizeof(ci->i_dir->cached_layout));
 	}
 }
 
@@ -3721,9 +3721,10 @@ static void handle_cap_grant(struct inode *inode,
 				    &ctime, &mtime, &atime);
 	}
 
-	if ((newcaps & CEPH_CAP_FILE_SHARED) && extra_info->dirstat_valid) {
-		ci->i_files = extra_info->nfiles;
-		ci->i_subdirs = extra_info->nsubdirs;
+	if (S_ISDIR(inode->i_mode) &&
+	    (newcaps & CEPH_CAP_FILE_SHARED) && extra_info->dirstat_valid) {
+		ci->i_dir->files = extra_info->nfiles;
+		ci->i_dir->subdirs = extra_info->nsubdirs;
 	}
 
 	if (newcaps & (CEPH_CAP_ANY_FILE_RD | CEPH_CAP_ANY_FILE_WR)) {
