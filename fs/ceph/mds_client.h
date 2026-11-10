@@ -99,30 +99,30 @@ struct ceph_mds_cap_auth {
 struct ceph_mds_reply_info_in {
 	struct ceph_mds_reply_inode *in;
 	struct ceph_dir_layout dir_layout;
-	u32 symlink_len;
 	char *symlink;
-	u32 xattr_len;
 	char *xattr_data;
 	u64 inline_version;
-	u32 inline_len;
 	char *inline_data;
-	u32 pool_ns_len;
 	char *pool_ns_data;
 	u64 max_bytes;
 	u64 max_files;
-	s32 dir_pin;
-	struct ceph_timespec btime;
-#ifdef CONFIG_CEPH_FS_SNAPSHOTS
-	struct ceph_timespec snap_btime;
-#endif
 	u8 *fscrypt_auth;
 	u8 *fscrypt_file;
-	u32 fscrypt_auth_len;
-	u32 fscrypt_file_len;
 #ifdef CONFIG_CEPH_FS_SNAPSHOTS
 	u64 rsnaps;
 #endif
 	u64 change_attr;
+	u32 symlink_len;
+	u32 xattr_len;
+	u32 inline_len;
+	u32 pool_ns_len;
+	s32 dir_pin;
+	u32 fscrypt_auth_len;
+	u32 fscrypt_file_len;
+	struct ceph_timespec btime;
+#ifdef CONFIG_CEPH_FS_SNAPSHOTS
+	struct ceph_timespec snap_btime;
+#endif
 };
 
 struct ceph_mds_reply_dir_entry {
