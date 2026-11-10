@@ -1425,7 +1425,9 @@ static struct inode *ext4_alloc_inode(struct super_block *sb)
 	ei->i_datasync_tid = 0;
 	INIT_WORK(&ei->i_rsv_conversion_work, ext4_end_io_rsv_work);
 	ext4_fc_init_inode(&ei->vfs_inode);
+#ifdef CONFIG_EXT4_FS_FAST_COMMIT
 	spin_lock_init(&ei->i_fc_lock);
+#endif
 	return &ei->vfs_inode;
 }
 
@@ -1443,7 +1445,7 @@ static int ext4_drop_inode(struct inode *inode)
 static void ext4_free_in_core_inode(struct inode *inode)
 {
 	fscrypt_free_inode(inode);
-	if (!list_empty(&(EXT4_I(inode)->i_fc_list))) {
+	if (ext4_fc_inode_tracked(inode)) {
 		pr_warn("%s: inode %ld still in fc list",
 			__func__, inode->i_ino);
 	}
@@ -1680,7 +1682,7 @@ enum {
 	Opt_max_dir_size_kb, Opt_nojournal_checksum, Opt_nombcache,
 	Opt_no_prefetch_block_bitmaps, Opt_mb_optimize_scan,
 	Opt_errors, Opt_data, Opt_data_err, Opt_jqfmt, Opt_dax_type,
-#ifdef CONFIG_EXT4_DEBUG
+#if defined(CONFIG_EXT4_DEBUG) && defined(CONFIG_EXT4_FS_FAST_COMMIT)
 	Opt_fc_debug_max_replay, Opt_fc_debug_force
 #endif
 };
@@ -1800,7 +1802,7 @@ static const struct fs_parameter_spec ext4_param_specs[] = {
 	fsparam_u32	("init_itable",		Opt_init_itable),
 	fsparam_flag	("init_itable",		Opt_init_itable),
 	fsparam_flag	("noinit_itable",	Opt_noinit_itable),
-#ifdef CONFIG_EXT4_DEBUG
+#if defined(CONFIG_EXT4_DEBUG) && defined(CONFIG_EXT4_FS_FAST_COMMIT)
 	fsparam_flag	("fc_debug_force",	Opt_fc_debug_force),
 	fsparam_u32	("fc_debug_max_replay",	Opt_fc_debug_max_replay),
 #endif
@@ -1910,7 +1912,7 @@ static const struct mount_opts {
 	{Opt_nombcache, EXT4_MOUNT_NO_MBCACHE, MOPT_SET},
 	{Opt_no_prefetch_block_bitmaps, EXT4_MOUNT_NO_PREFETCH_BLOCK_BITMAPS,
 	 MOPT_SET},
-#ifdef CONFIG_EXT4_DEBUG
+#if defined(CONFIG_EXT4_DEBUG) && defined(CONFIG_EXT4_FS_FAST_COMMIT)
 	{Opt_fc_debug_force, EXT4_MOUNT2_JOURNAL_FAST_COMMIT,
 	 MOPT_SET | MOPT_2 | MOPT_EXT4_ONLY},
 #endif
@@ -1965,7 +1967,7 @@ struct ext4_fs_context {
 	char		*s_qf_names[EXT4_MAXQUOTAS];
 	struct fscrypt_dummy_policy dummy_enc_policy;
 	int		s_jquota_fmt;	/* Format of quota to use */
-#ifdef CONFIG_EXT4_DEBUG
+#if defined(CONFIG_EXT4_DEBUG) && defined(CONFIG_EXT4_FS_FAST_COMMIT)
 	int s_fc_debug_max_replay;
 #endif
 	unsigned short	qname_spec;
@@ -2271,7 +2273,7 @@ static int ext4_parse_param(struct fs_context *fc, struct fs_parameter *param)
 		ctx->s_max_dir_size_kb = result.uint_32;
 		ctx->spec |= EXT4_SPEC_s_max_dir_size_kb;
 		return 0;
-#ifdef CONFIG_EXT4_DEBUG
+#if defined(CONFIG_EXT4_DEBUG) && defined(CONFIG_EXT4_FS_FAST_COMMIT)
 	case Opt_fc_debug_max_replay:
 		ctx->s_fc_debug_max_replay = result.uint_32;
 		ctx->spec |= EXT4_SPEC_s_fc_debug_max_replay;
@@ -2851,7 +2853,7 @@ static void ext4_apply_options(struct fs_context *fc, struct super_block *sb)
 	APPLY(s_resgid);
 	APPLY(s_resuid);
 
-#ifdef CONFIG_EXT4_DEBUG
+#if defined(CONFIG_EXT4_DEBUG) && defined(CONFIG_EXT4_FS_FAST_COMMIT)
 	APPLY(s_fc_debug_max_replay);
 #endif
 
@@ -4376,7 +4378,8 @@ static void ext4_set_def_opts(struct super_block *sb,
 #ifdef CONFIG_EXT4_FS_POSIX_ACL
 	set_opt(sb, POSIX_ACL);
 #endif
-	if (ext4_has_feature_fast_commit(sb))
+	if (IS_ENABLED(CONFIG_EXT4_FS_FAST_COMMIT) &&
+	    ext4_has_feature_fast_commit(sb))
 		set_opt2(sb, JOURNAL_FAST_COMMIT);
 	/* don't forget to enable journal_csum when metadata_csum is enabled. */
 	if (ext4_has_feature_metadata_csum(sb))
@@ -4505,6 +4508,7 @@ static void ext4_atomic_write_init(struct super_block *sb)
 
 static void ext4_fast_commit_init(struct super_block *sb)
 {
+#ifdef CONFIG_EXT4_FS_FAST_COMMIT
 	struct ext4_sb_info *sbi = EXT4_SB(sb);
 
 	/* Initialize fast commit stuff */
@@ -4525,6 +4529,7 @@ static void ext4_fast_commit_init(struct super_block *sb)
 	sbi->s_fc_replay_state.fc_modified_inodes = NULL;
 	sbi->s_fc_replay_state.fc_modified_inodes_size = 0;
 	sbi->s_fc_replay_state.fc_modified_inodes_used = 0;
+#endif
 }
 
 static int ext4_inode_info_init(struct super_block *sb,
@@ -6061,6 +6066,15 @@ static int ext4_load_journal(struct super_block *sb,
 		journal = ext4_open_dev_journal(sb, journal_dev);
 		if (IS_ERR(journal))
 			return PTR_ERR(journal);
+	}
+
+	/* Never let JBD2 skip fast commit recovery without a replay callback. */
+	if (!IS_ENABLED(CONFIG_EXT4_FS_FAST_COMMIT) &&
+	    jbd2_has_feature_fast_commit(journal)) {
+		ext4_msg(sb, KERN_ERR,
+			 "journal requires CONFIG_EXT4_FS_FAST_COMMIT recovery support");
+		err = -EOPNOTSUPP;
+		goto err_out;
 	}
 
 	journal_dev_ro = bdev_read_only(journal->j_dev);
