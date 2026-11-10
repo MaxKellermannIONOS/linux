@@ -421,20 +421,11 @@ struct ceph_dentry_info {
 	u32 lease_seq;
 
 	/**
-	 * Jiffies timestamp: the earliest time at which a proactive
-	 * lease renewal should be initiated (roughly half the lease
-	 * TTL).  Zero while a renewal is already in flight (see
-	 * #lease_renew_from).
+	 * Jiffies timestamp: the next renewal deadline, or the time the
+	 * renewal was sent while CEPH_DENTRY_LEASE_RENEWING is set.
+	 * Protected by dentry->d_lock, together with the flag.
 	 */
-	unsigned long lease_renew_after;
-
-	/**
-	 * Jiffies timestamp recorded when a lease renewal request was
-	 * sent; the new TTL and #lease_renew_after are computed
-	 * relative to it once the reply arrives.  Zero when no
-	 * renewal is pending.
-	 */
-	unsigned long lease_renew_from;
+	unsigned long lease_renew_at;
 
 	/**
 	 * Jiffies timestamp whose meaning depends on which lease this
@@ -497,6 +488,9 @@ struct ceph_dentry_info {
  */
 #define CEPH_DENTRY_ASYNC_CREATE_BIT	(5)
 #define CEPH_DENTRY_ASYNC_CREATE	(1 << CEPH_DENTRY_ASYNC_CREATE_BIT)
+
+/* lease_renew_at records the send time of an outstanding renewal. */
+#define CEPH_DENTRY_LEASE_RENEWING	BIT(6)
 
 struct ceph_inode_xattrs_info {
 	/*
