@@ -71,6 +71,13 @@ struct ceph_mon_client {
 	struct ceph_client *client;
 	struct ceph_monmap *monmap;
 
+	/*
+	 * Protects the monmap pointer (but not its contents, which
+	 * never change) for readers that cannot take the mutex.
+	 * Replacing the monmap requires both locks.
+	 */
+	spinlock_t monmap_lock;
+
 	struct mutex mutex;
 	struct delayed_work delayed_work;
 
