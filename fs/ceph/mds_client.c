@@ -6793,13 +6793,19 @@ static void mds_peer_reset(struct ceph_connection *con)
 	struct ceph_mds_session *s = con->private;
 	struct ceph_mds_client *mdsc = s->s_mdsc;
 	int session_state;
+	int mds_state;
 
 	pr_warn_client(mdsc->fsc->client, "mds%d closed our session\n",
 		       s->s_mds);
 	mds_fault(con);
 
+	/* ceph_mdsc_handle_mdsmap() replaces and frees the mdsmap */
+	mutex_lock(&mdsc->mutex);
+	mds_state = ceph_mdsmap_get_state(mdsc->mdsmap, s->s_mds);
+	mutex_unlock(&mdsc->mutex);
+
 	if (READ_ONCE(mdsc->fsc->mount_state) == CEPH_MOUNT_FENCE_IO ||
-	    ceph_mdsmap_get_state(mdsc->mdsmap, s->s_mds) < CEPH_MDS_STATE_RECONNECT)
+	    mds_state < CEPH_MDS_STATE_RECONNECT)
 		return;
 
 	/*
@@ -6807,7 +6813,7 @@ static void mds_peer_reset(struct ceph_connection *con)
 	 * RECONNECT (REJOIN, CLIENTREPLAY, ACTIVE) will reject reconnect
 	 * attempts, so those states fall through to session teardown below.
 	 */
-	if (ceph_mdsmap_get_state(mdsc->mdsmap, s->s_mds) == CEPH_MDS_STATE_RECONNECT) {
+	if (mds_state == CEPH_MDS_STATE_RECONNECT) {
 		int rc = send_mds_reconnect(mdsc, s);
 
 		if (rc)
