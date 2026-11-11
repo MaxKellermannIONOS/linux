@@ -180,13 +180,21 @@ int ceph_compare_options(struct ceph_options *new_opt,
 	if (ret)
 		return ret;
 
-	/* any matching mon ip implies a match */
+	/*
+	 * any matching mon ip implies a match; our callers hold
+	 * spinlocks, so we cannot take monc.mutex
+	 */
+	ret = -1;
+	spin_lock(&client->monc.monmap_lock);
 	for (i = 0; i < opt1->num_mon; i++) {
 		if (ceph_monmap_contains(client->monc.monmap,
-				 &opt1->mon_addr[i]))
-			return 0;
+				 &opt1->mon_addr[i])) {
+			ret = 0;
+			break;
+		}
 	}
-	return -1;
+	spin_unlock(&client->monc.monmap_lock);
+	return ret;
 }
 EXPORT_SYMBOL(ceph_compare_options);
 

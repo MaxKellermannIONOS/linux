@@ -564,8 +564,10 @@ static void ceph_monc_handle_map(struct ceph_mon_client *monc,
 		goto out;
 	}
 
-	kfree(monc->monmap);
-	monc->monmap = monmap;
+	spin_lock(&monc->monmap_lock);
+	swap(monc->monmap, monmap);
+	spin_unlock(&monc->monmap_lock);
+	kfree(monmap);
 
 	__ceph_monc_got_map(monc, CEPH_SUB_MONMAP, monc->monmap->epoch);
 	client->have_fsid = true;
@@ -1171,6 +1173,7 @@ int ceph_monc_init(struct ceph_mon_client *monc, struct ceph_client *cl)
 	dout("init\n");
 	memset(monc, 0, sizeof(*monc));
 	monc->client = cl;
+	spin_lock_init(&monc->monmap_lock);
 	mutex_init(&monc->mutex);
 
 	err = build_initial_monmap(monc);
