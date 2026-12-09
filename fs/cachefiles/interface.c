@@ -10,6 +10,7 @@
 #include <linux/xattr.h>
 #include <linux/file.h>
 #include <linux/falloc.h>
+#include <linux/sched/signal.h>
 #include <trace/events/fscache.h>
 #include "internal.h"
 
@@ -226,13 +227,29 @@ fail:
 }
 
 /*
+ * Handle a failure to shorten the backing object.
+ */
+static void cachefiles_shorten_failed(struct cachefiles_object *object,
+				      struct file *file, loff_t new_size,
+				      const char *what, int ret)
+{
+	cachefiles_remove_object_xattr(object->volume->cache, object,
+				       file->f_path.dentry);
+
+	if (fatal_signal_pending(current))
+		/* not the cache's fault: discard only this object */
+		fscache_invalidate(object->cookie, NULL, new_size, 0);
+	else
+		cachefiles_io_error_obj(object, "%s failed %d", what, ret);
+}
+
+/*
  * Shorten the backing object to discard any dirty data and free up
  * any unused granules.
  */
 static bool cachefiles_shorten_object(struct cachefiles_object *object,
 				      struct file *file, loff_t new_size)
 {
-	struct cachefiles_cache *cache = object->volume->cache;
 	struct inode *inode = file_inode(file);
 	loff_t i_size, dio_size;
 	int ret;
@@ -248,8 +265,8 @@ static bool cachefiles_shorten_object(struct cachefiles_object *object,
 	if (ret < 0) {
 		trace_cachefiles_io_error(object, file_inode(file), ret,
 					  cachefiles_trace_trunc_error);
-		cachefiles_io_error_obj(object, "Trunc-to-size failed %d", ret);
-		cachefiles_remove_object_xattr(cache, object, file->f_path.dentry);
+		cachefiles_shorten_failed(object, file, new_size,
+					  "Trunc-to-size", ret);
 		return false;
 	}
 
@@ -263,8 +280,8 @@ static bool cachefiles_shorten_object(struct cachefiles_object *object,
 		if (ret < 0) {
 			trace_cachefiles_io_error(object, file_inode(file), ret,
 						  cachefiles_trace_fallocate_error);
-			cachefiles_io_error_obj(object, "Trunc-to-dio-size failed %d", ret);
-			cachefiles_remove_object_xattr(cache, object, file->f_path.dentry);
+			cachefiles_shorten_failed(object, file, new_size,
+						  "Trunc-to-dio-size", ret);
 			return false;
 		}
 	}
