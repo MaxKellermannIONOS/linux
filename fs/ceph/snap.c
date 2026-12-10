@@ -1125,6 +1125,7 @@ void ceph_handle_snap(struct ceph_mds_client *mdsc,
 	struct ceph_mds_snap_head *h;
 	u32 num_split_inos, num_split_realms;
 	__le64 *split_inos = NULL, *split_realms = NULL;
+	struct inode **inodes = NULL;
 	u32 i;
 	int locked_rwsem = 0;
 	bool close_sessions = false;
@@ -1160,6 +1161,24 @@ void ceph_handle_snap(struct ceph_mds_client *mdsc,
 			   array_size(num_split_realms, sizeof(*split_realms)),
 			   bad_lists);
 
+	if (op == CEPH_SNAP_OP_SPLIT) {
+		inodes = kvcalloc(num_split_inos, sizeof(*inodes),
+				  GFP_NOFS | __GFP_NOFAIL);
+
+		/*
+		 * ceph_find_inode() waits for I_NEW, which may only clear
+		 * after its owner got snap_rwsem: look up before locking.
+		 */
+		for (i = 0; i < num_split_inos; i++) {
+			struct ceph_vino vino = {
+				.ino = le64_to_cpu(split_inos[i]),
+				.snap = CEPH_NOSNAP,
+			};
+
+			inodes[i] = ceph_find_inode(sb, vino);
+		}
+	}
+
 	down_write(&mdsc->snap_rwsem);
 	locked_rwsem = 1;
 
@@ -1187,15 +1206,28 @@ void ceph_handle_snap(struct ceph_mds_client *mdsc,
 
 		doutc(cl, "splitting snap_realm %llx %p\n", realm->ino, realm);
 		for (i = 0; i < num_split_inos; i++) {
-			struct ceph_vino vino = {
-				.ino = le64_to_cpu(split_inos[i]),
-				.snap = CEPH_NOSNAP,
-			};
-			struct inode *inode = ceph_find_inode(sb, vino);
+			struct inode *inode = inodes[i];
 			struct ceph_inode_info *ci;
 
-			if (!inode)
-				continue;
+			if (!inode) {
+				struct ceph_vino vino = {
+					.ino = le64_to_cpu(split_inos[i]),
+					.snap = CEPH_NOSNAP,
+				};
+
+				/*
+				 * Instantiated after the lookup above?  Don't
+				 * wait for I_NEW; an inode that is not filled
+				 * yet has no realm and is skipped below.
+				 */
+				if (ceph_vino_is_reserved(vino))
+					continue;
+				inode = ilookup5_nowait(sb, (unsigned long)vino.ino,
+							ceph_ino_compare, &vino);
+				if (!inode)
+					continue;
+				inodes[i] = inode;
+			}
 			ci = ceph_inode(inode);
 
 			spin_lock(&ci->i_ceph_lock);
@@ -1220,13 +1252,9 @@ void ceph_handle_snap(struct ceph_mds_client *mdsc,
 
 			ceph_get_snap_realm(mdsc, realm);
 			ceph_change_snap_realm(inode, realm);
-			spin_unlock(&ci->i_ceph_lock);
-			ceph_iput_async(inode);
-			continue;
 
 skip_inode:
 			spin_unlock(&ci->i_ceph_lock);
-			ceph_iput_async(inode);
 		}
 
 		/* we may have taken some of the old realm's children. */
@@ -1258,10 +1286,10 @@ skip_inode:
 	__cleanup_empty_realms(mdsc);
 
 	up_write(&mdsc->snap_rwsem);
+	locked_rwsem = 0;
 
 	flush_snaps(mdsc);
-	ceph_dec_mds_stopping_blocker(mdsc);
-	return;
+	goto out;
 
 bad_lists:
 	fence_client(mdsc, -EIO);
@@ -1272,6 +1300,11 @@ bad:
 out:
 	if (locked_rwsem)
 		up_write(&mdsc->snap_rwsem);
+	if (inodes) {
+		for (i = 0; i < num_split_inos; i++)
+			ceph_iput_async(inodes[i]);
+		kvfree(inodes);
+	}
 
 	ceph_dec_mds_stopping_blocker(mdsc);
 
