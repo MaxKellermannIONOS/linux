@@ -2243,6 +2243,8 @@ static vm_fault_t ceph_page_mkwrite(struct vm_fault *vmf)
 			break;
 		}
 
+		folio_wait_private_2(folio); /* [DEPRECATED] */
+
 		snapc = ceph_find_incompatible(folio);
 		if (!snapc) {
 			/* success.  we'll keep the folio locked. */
