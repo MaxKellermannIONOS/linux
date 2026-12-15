@@ -7,6 +7,7 @@
 
 #include <linux/slab.h>
 #include <linux/mempool.h>
+#include <linux/file.h>
 #include "internal.h"
 
 static void netfs_free_request(struct work_struct *work);
@@ -81,6 +82,8 @@ struct netfs_io_request *netfs_alloc_request(struct address_space *mapping,
 		}
 	}
 
+	if (file)
+		rreq->file = get_file(file);
 	atomic_inc(&ctx->io_count);
 	trace_netfs_rreq_ref(rreq->debug_id, refcount_read(&rreq->ref), netfs_rreq_trace_new);
 	netfs_proc_add_rreq(rreq);
@@ -152,6 +155,8 @@ static void netfs_deinit_request(struct netfs_io_request *rreq)
 
 	if (atomic_dec_and_test(&ictx->io_count))
 		wake_up_var(&ictx->io_count);
+	if (rreq->file)
+		fput(rreq->file);
 }
 
 static void netfs_free_request(struct work_struct *work)
