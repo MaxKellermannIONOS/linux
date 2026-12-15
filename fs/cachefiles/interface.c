@@ -253,8 +253,9 @@ static bool cachefiles_shorten_object(struct cachefiles_object *object,
 	loff_t i_size, dio_size;
 	int ret;
 
-	dio_size = round_up(new_size, CACHEFILES_DIO_BLOCK_SIZE);
 	i_size = i_size_read(inode);
+	/* growing would be subject to the caller's RLIMIT_FSIZE */
+	dio_size = min(round_up(new_size, CACHEFILES_DIO_BLOCK_SIZE), i_size);
 
 	trace_cachefiles_trunc(object, inode, i_size, dio_size,
 			       cachefiles_trunc_shrink);
