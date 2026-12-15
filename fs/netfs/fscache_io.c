@@ -175,14 +175,16 @@ void __fscache_clear_page_bits(struct address_space *mapping,
 {
 	pgoff_t first = start / PAGE_SIZE;
 	pgoff_t last = (start + len - 1) / PAGE_SIZE;
-	struct page *page;
+	struct folio *folio;
 
 	if (len) {
 		XA_STATE(xas, &mapping->i_pages, first);
 
 		rcu_read_lock();
-		xas_for_each(&xas, page, last) {
-			folio_end_private_2(page_folio(page));
+		xas_for_each(&xas, folio, last) {
+			if (xas_retry(&xas, folio) || xa_is_value(folio))
+				continue;
+			folio_end_private_2(folio);
 		}
 		rcu_read_unlock();
 	}
