@@ -12,6 +12,7 @@
 #include <linux/bio.h>
 #include <linux/falloc.h>
 #include <linux/sched/mm.h>
+#include <linux/sched/signal.h>
 #include <trace/events/fscache.h>
 #include <trace/events/netfs.h>
 #include "internal.h"
@@ -288,6 +289,7 @@ int __cachefiles_write(struct cachefiles_object *object,
 	struct cachefiles_cache *cache;
 	struct cachefiles_kiocb *ki;
 	unsigned int old_nofs;
+	unsigned long limit;
 	ssize_t ret;
 	size_t len = iov_iter_count(iter);
 
@@ -297,6 +299,27 @@ int __cachefiles_write(struct cachefiles_object *object,
 	_enter("%pD,%li,%llx,%zx/%llx",
 	       file, file_inode(file)->i_ino, start_pos, len,
 	       i_size_read(file_inode(file)));
+
+	limit = rlimit(RLIMIT_FSIZE);
+	if (limit != RLIM_INFINITY && (u64)start_pos + len > limit) {
+		/*
+		 * The caller's limit would truncate it: discard the range,
+		 * or the whole object if that can't be done in whole blocks
+		 */
+		unsigned int bsize = i_blocksize(file_inode(file));
+		const struct cred *saved_cred;
+
+		cachefiles_begin_secure(cache, &saved_cred);
+		if (!IS_ALIGNED(start_pos, bsize) || !IS_ALIGNED(len, bsize) ||
+		    vfs_fallocate(file, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE,
+				  start_pos, len) < 0)
+			fscache_invalidate(object->cookie, NULL, 0,
+					   FSCACHE_INVAL_KEEP_SIZE);
+		cachefiles_end_secure(cache, saved_cred);
+		if (term_func)
+			term_func(term_func_priv, -ENOBUFS);
+		return -ENOBUFS;
+	}
 
 	ki = kzalloc(sizeof(struct cachefiles_kiocb), GFP_KERNEL);
 	if (!ki) {
