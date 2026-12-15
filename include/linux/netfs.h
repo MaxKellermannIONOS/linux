@@ -225,6 +225,7 @@ struct netfs_io_request {
 	};
 	struct work_struct	work;		/* Result collector work */
 	struct inode		*inode;		/* The file being accessed */
+	struct file		*file;		/* Pins the inode until freed (or NULL) */
 	struct address_space	*mapping;	/* The mapping being accessed */
 	struct kiocb		*iocb;		/* AIO completion vector */
 	struct netfs_cache_resources cache_resources;
