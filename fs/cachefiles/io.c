@@ -642,6 +642,19 @@ static void cachefiles_prepare_write_subreq(struct netfs_io_subrequest *subreq)
 	}
 }
 
+/*
+ * The backing write used a copy of the subrequest's iterator: advance the
+ * original past the data written, as netfs collection and retry expect.
+ */
+static void cachefiles_issue_write_done(void *priv, ssize_t transferred_or_error)
+{
+	struct netfs_io_subrequest *subreq = priv;
+
+	if (transferred_or_error > 0)
+		iov_iter_advance(&subreq->io_iter, transferred_or_error);
+	netfs_write_subrequest_terminated(subreq, transferred_or_error);
+}
+
 static void cachefiles_issue_write(struct netfs_io_subrequest *subreq)
 {
 	struct netfs_io_request *wreq = subreq->rreq;
@@ -650,6 +663,7 @@ static void cachefiles_issue_write(struct netfs_io_subrequest *subreq)
 	struct cachefiles_cache *cache = object->volume->cache;
 	struct netfs_io_stream *stream = &wreq->io_streams[subreq->stream_nr];
 	const struct cred *saved_cred;
+	struct iov_iter iter;
 	size_t off, pre, post, len = subreq->len;
 	loff_t start = subreq->start;
 	int ret;
@@ -692,8 +706,11 @@ static void cachefiles_issue_write(struct netfs_io_subrequest *subreq)
 			netfs_write_subrequest_terminated(subreq, post);
 			return;
 		}
-		iov_iter_truncate(&subreq->io_iter, len);
 	}
+
+	/* netfs_reset_iter() needs the end of io_iter unchanged */
+	iter = subreq->io_iter;
+	iov_iter_truncate(&iter, len);
 
 	trace_netfs_sreq(subreq, netfs_sreq_trace_cache_prepare);
 	cachefiles_begin_secure(cache, &saved_cred);
@@ -707,8 +724,8 @@ static void cachefiles_issue_write(struct netfs_io_subrequest *subreq)
 
 	trace_netfs_sreq(subreq, netfs_sreq_trace_cache_write);
 	cachefiles_write(&subreq->rreq->cache_resources,
-			 subreq->start, &subreq->io_iter,
-			 netfs_write_subrequest_terminated, subreq);
+			 subreq->start, &iter,
+			 cachefiles_issue_write_done, subreq);
 }
 
 /*
