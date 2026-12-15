@@ -74,6 +74,7 @@ struct ceph_file_layout {
 };
 
 extern int ceph_file_layout_is_valid(const struct ceph_file_layout *layout);
+extern int ceph_file_layout_legacy_is_valid(struct ceph_file_layout_legacy *legacy);
 extern void ceph_file_layout_from_legacy(struct ceph_file_layout *fl,
 				struct ceph_file_layout_legacy *legacy);
 extern void ceph_file_layout_to_legacy(struct ceph_file_layout *fl,
