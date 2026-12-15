@@ -1154,6 +1154,12 @@ int ceph_fill_inode(struct inode *inode, struct page *locked_page,
 		}
 	}
 
+	if (S_ISREG(mode) && !ceph_file_layout_legacy_is_valid(&info->layout)) {
+		pr_warn_once_client(cl, "invalid layout for %llx.%llx\n",
+				    ceph_vinop(inode));
+		return -EIO;
+	}
+
 	info_caps = le32_to_cpu(info->cap.caps);
 
 	/* prealloc new cap struct */
