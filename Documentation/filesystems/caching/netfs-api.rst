@@ -420,8 +420,8 @@ the cache object to be written to, i_size indicates the size of the netfs file
 and term_func indicates an optional completion function, to which
 term_func_priv will be passed, along with the error or amount written.
 
-Note that the write function will always run asynchronously and will unmark all
-the pages upon completion before calling term_func.
+Note that the write function may complete asynchronously or before it returns;
+either way, it calls term_func before unmarking all the pages.
 
 
 Page Release and Invalidation
