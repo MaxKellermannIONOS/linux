@@ -4567,6 +4567,15 @@ void ceph_handle_caps(struct ceph_mds_session *session,
 	trace_ceph_handle_caps(mdsc, session, op, &vino, ceph_inode(inode),
 			       seq, issue_seq, mseq);
 
+	/* handle_cap_grant() applies the layout */
+	if (inode && S_ISREG(inode->i_mode) &&
+	    (op == CEPH_CAP_OP_IMPORT || op == CEPH_CAP_OP_GRANT ||
+	     op == CEPH_CAP_OP_REVOKE) &&
+	    !ceph_file_layout_legacy_is_valid(&h->layout)) {
+		ceph_iput_async(inode);
+		goto bad;
+	}
+
 	mutex_lock(&session->s_mutex);
 
 	if (!inode) {
