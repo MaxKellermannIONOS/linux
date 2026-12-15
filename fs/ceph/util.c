@@ -37,6 +37,14 @@ void ceph_file_layout_from_legacy(struct ceph_file_layout *fl,
 	fl->pool_id = le32_to_cpu(legacy->fl_pg_pool);
 }
 
+int ceph_file_layout_legacy_is_valid(struct ceph_file_layout_legacy *legacy)
+{
+	struct ceph_file_layout fl;
+
+	ceph_file_layout_from_legacy(&fl, legacy);
+	return ceph_file_layout_is_valid(&fl);
+}
+
 void ceph_file_layout_to_legacy(struct ceph_file_layout *fl,
 				struct ceph_file_layout_legacy *legacy)
 {
