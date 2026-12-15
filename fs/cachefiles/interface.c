@@ -10,7 +10,6 @@
 #include <linux/xattr.h>
 #include <linux/file.h>
 #include <linux/falloc.h>
-#include <linux/sched/signal.h>
 #include <trace/events/fscache.h>
 #include "internal.h"
 
@@ -236,11 +235,11 @@ static void cachefiles_shorten_failed(struct cachefiles_object *object,
 	cachefiles_remove_object_xattr(object->volume->cache, object,
 				       file->f_path.dentry);
 
-	if (fatal_signal_pending(current))
+	if (ret == -EIO || ret == -EROFS || ret == -EUCLEAN)
+		cachefiles_io_error_obj(object, "%s failed %d", what, ret);
+	else
 		/* not the cache's fault: discard only this object */
 		fscache_invalidate(object->cookie, NULL, new_size, 0);
-	else
-		cachefiles_io_error_obj(object, "%s failed %d", what, ret);
 }
 
 /*
