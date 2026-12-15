@@ -724,7 +724,7 @@ static void cachefiles_issue_write(struct netfs_io_subrequest *subreq)
 
 	trace_netfs_sreq(subreq, netfs_sreq_trace_cache_write);
 	cachefiles_write(&subreq->rreq->cache_resources,
-			 subreq->start, &iter,
+			 start, &iter,
 			 cachefiles_issue_write_done, subreq);
 }
 
