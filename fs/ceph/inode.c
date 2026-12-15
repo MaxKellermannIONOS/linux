@@ -1343,8 +1343,6 @@ int ceph_fill_inode(struct inode *inode, struct page *locked_page,
 	if (le64_to_cpu(info->version) > ci->i_version)
 		ci->i_version = le64_to_cpu(info->version);
 
-	inode->i_mapping->a_ops = &ceph_aops;
-
 	switch (inode->i_mode & S_IFMT) {
 	case S_IFIFO:
 	case S_IFBLK:
@@ -1355,6 +1353,7 @@ int ceph_fill_inode(struct inode *inode, struct page *locked_page,
 		inode->i_op = &ceph_file_iops;
 		break;
 	case S_IFREG:
+		inode->i_mapping->a_ops = &ceph_aops;
 		inode->i_op = &ceph_file_iops;
 		inode->i_fop = &ceph_file_fops;
 		break;
