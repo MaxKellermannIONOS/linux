@@ -252,6 +252,20 @@ static int cachefiles_query_occupancy(struct netfs_cache_resources *cres,
 }
 
 /*
+ * A short write may end with a zero-padded block that looks cached:
+ * invalidate the object and report an error.
+ */
+static long cachefiles_check_short_write(struct cachefiles_kiocb *ki, long ret)
+{
+	if (ret >= 0 && ret < ki->len) {
+		fscache_invalidate(ki->object->cookie, NULL, 0,
+				   FSCACHE_INVAL_KEEP_SIZE);
+		ret = -ENOSPC;
+	}
+	return ret;
+}
+
+/*
  * Handle completion of a write to the cache.
  */
 static void cachefiles_write_complete(struct kiocb *iocb, long ret)
@@ -264,6 +278,8 @@ static void cachefiles_write_complete(struct kiocb *iocb, long ret)
 
 	if (ki->was_async)
 		kiocb_end_write(iocb);
+
+	ret = cachefiles_check_short_write(ki, ret);
 
 	if (ret < 0)
 		trace_cachefiles_io_error(object, inode, ret,
@@ -368,6 +384,8 @@ int __cachefiles_write(struct cachefiles_object *object,
 		ret = -EINTR;
 		fallthrough;
 	default:
+		/* also for the return value */
+		ret = cachefiles_check_short_write(ki, ret);
 		ki->was_async = false;
 		cachefiles_write_complete(&ki->iocb, ret);
 		break;
