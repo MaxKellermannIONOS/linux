@@ -42,6 +42,7 @@ struct fscache_cookie;
 #define FSCACHE_ADV_WANT_CACHE_SIZE	0x04 /* Retrieve cache size at runtime */
 
 #define FSCACHE_INVAL_DIO_WRITE		0x01 /* Invalidate due to DIO write */
+#define FSCACHE_INVAL_KEEP_SIZE		0x02 /* Ignore the size argument */
 
 enum fscache_want_state {
 	FSCACHE_WANT_PARAMS,
@@ -409,6 +410,9 @@ void fscache_resize_cookie(struct fscache_cookie *cookie, loff_t new_size)
  * If @flags has FSCACHE_INVAL_DIO_WRITE set, this indicates that this is due
  * to a direct I/O write and will cause caching to be disabled on this cookie
  * until it is completely unused.
+ *
+ * If @flags has FSCACHE_INVAL_KEEP_SIZE set, @size is ignored and the object
+ * size remains unchanged.
  *
  * See Documentation/filesystems/caching/netfs-api.rst for a complete
  * description.

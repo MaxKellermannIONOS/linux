@@ -1074,9 +1074,10 @@ void __fscache_invalidate(struct fscache_cookie *cookie,
 
 	spin_lock(&cookie->lock);
 	set_bit(FSCACHE_COOKIE_NO_DATA_TO_READ, &cookie->flags);
-	fscache_update_aux(cookie, aux_data, &new_size);
+	fscache_update_aux(cookie, aux_data,
+			   flags & FSCACHE_INVAL_KEEP_SIZE ? NULL : &new_size);
 	cookie->inval_counter++;
-	trace_fscache_invalidate(cookie, new_size);
+	trace_fscache_invalidate(cookie, cookie->object_size);
 
 	switch (cookie->state) {
 	case FSCACHE_COOKIE_STATE_INVALIDATING: /* is_still_valid will catch it */
