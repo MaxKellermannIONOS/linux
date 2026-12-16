@@ -1172,6 +1172,10 @@ void ceph_handle_snap(struct ceph_mds_client *mdsc,
 		goto bad_lists;
 
 	if (op == CEPH_SNAP_OP_SPLIT) {
+		/* the realm info is peeked at below */
+		ceph_decode_need(&p, e, sizeof(struct ceph_mds_snap_realm),
+				 bad_lists);
+
 		inodes = kvcalloc(num_split_inos, sizeof(*inodes),
 				  GFP_NOFS | __GFP_NOFAIL);
 
@@ -1201,7 +1205,6 @@ void ceph_handle_snap(struct ceph_mds_client *mdsc,
 		 * (with caps) and child realms that belong to the new
 		 * child.
 		 */
-		ceph_decode_need(&p, e, sizeof(*ri), bad_lists);
 		/* we will peek at realm info here, but will _not_
 		 * advance p, as the realm update will occur below in
 		 * ceph_update_snap_trace. */
