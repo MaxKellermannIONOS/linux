@@ -1670,22 +1670,34 @@ void ceph_con_v1_revoke(struct ceph_connection *con, struct ceph_msg *msg)
 
 bool ceph_con_v1_revoke_incoming(struct ceph_connection *con)
 {
+	struct ceph_msg *m = con->in_msg;
 	unsigned int front_len = le32_to_cpu(con->v1.in_hdr.front_len);
 	unsigned int middle_len = le32_to_cpu(con->v1.in_hdr.middle_len);
 	unsigned int data_len = le32_to_cpu(con->v1.in_hdr.data_len);
+	int skip;
 
 	lockdep_assert_held(&con->mutex);
 
-	/* skip rest of message */
-	con->v1.in_base_pos = con->v1.in_base_pos -
-			sizeof(struct ceph_msg_header) -
-			front_len -
-			middle_len -
-			data_len -
-			sizeof(struct ceph_msg_footer);
-
 	con->v1.in_tag = CEPH_MSGR_TAG_READY;
 	con->in_seq++;
+
+	/* skip rest of message */
+	skip = front_len - m->front.iov_len;
+	if (m->middle)
+		skip += middle_len - m->middle->vec.iov_len;
+	if (data_len) {
+		if (!m->sparse_read_total)
+			skip += m->cursor.total_resid;
+		else if (skip)
+			skip += data_len;
+		else if (m->cursor.total_resid)
+			/* sparse read in progress, position unknown */
+			return false;
+	}
+	/* in_base_pos counts the header and footer bytes read */
+	skip += sizeof(struct ceph_msg_header) + sizeof_footer(con) -
+		con->v1.in_base_pos;
+	con->v1.in_base_pos = -skip;
 
 	dout("%s con %p in_base_pos %d\n", __func__, con, con->v1.in_base_pos);
 	return true;
