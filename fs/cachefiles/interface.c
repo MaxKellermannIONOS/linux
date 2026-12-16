@@ -383,12 +383,12 @@ static void cachefiles_withdraw_cookie(struct fscache_cookie *cookie)
 	_enter("o=%x", object->debug_id);
 	cachefiles_see_object(object, cachefiles_obj_see_withdraw_cookie);
 
+	spin_lock(&cache->object_list_lock);
 	if (!list_empty(&object->cache_link)) {
-		spin_lock(&cache->object_list_lock);
 		cachefiles_see_object(object, cachefiles_obj_see_withdrawal);
 		list_del_init(&object->cache_link);
-		spin_unlock(&cache->object_list_lock);
 	}
+	spin_unlock(&cache->object_list_lock);
 
 	cachefiles_ondemand_clean_object(object);
 
