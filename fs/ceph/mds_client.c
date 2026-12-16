@@ -4305,6 +4305,13 @@ static void handle_reply(struct ceph_mds_session *session, struct ceph_msg *msg)
 		ceph_unreserve_caps(mdsc, &req->r_caps_reservation);
 	}
 out_err:
+	/* not filled, e.g. because the snap trace was bad */
+	if (req->r_target_inode &&
+	    (req->r_target_inode->i_state & I_NEW)) {
+		remove_inode_hash(req->r_target_inode);
+		discard_new_inode(req->r_target_inode);
+		req->r_target_inode = NULL;
+	}
 	spin_lock(&req->r_completion_lock);
 	if (!test_bit(CEPH_MDS_R_ABORTED, &req->r_req_flags)) {
 		if (err) {
