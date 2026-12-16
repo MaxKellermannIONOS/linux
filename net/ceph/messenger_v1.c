@@ -1668,7 +1668,7 @@ void ceph_con_v1_revoke(struct ceph_connection *con, struct ceph_msg *msg)
 	     con->v1.out_kvec_bytes, con->v1.out_skip);
 }
 
-void ceph_con_v1_revoke_incoming(struct ceph_connection *con)
+bool ceph_con_v1_revoke_incoming(struct ceph_connection *con)
 {
 	unsigned int front_len = le32_to_cpu(con->v1.in_hdr.front_len);
 	unsigned int middle_len = le32_to_cpu(con->v1.in_hdr.middle_len);
@@ -1688,6 +1688,7 @@ void ceph_con_v1_revoke_incoming(struct ceph_connection *con)
 	con->in_seq++;
 
 	dout("%s con %p in_base_pos %d\n", __func__, con, con->v1.in_base_pos);
+	return true;
 }
 
 bool ceph_con_v1_opened(const struct ceph_connection *con)

@@ -1942,8 +1942,10 @@ void ceph_msg_revoke_incoming(struct ceph_msg *msg)
 		dout("%s con %p msg %p was recving\n", __func__, con, msg);
 		if (ceph_msgr2(from_msgr(con->msgr)))
 			ceph_con_v2_revoke_incoming(con);
-		else
-			ceph_con_v1_revoke_incoming(con);
+		else if (!ceph_con_v1_revoke_incoming(con)) {
+			ceph_con_flag_set(con, CEPH_CON_F_SOCK_CLOSED);
+			queue_con(con);
+		}
 		ceph_msg_put(con->in_msg);
 		con->in_msg = NULL;
 	} else {
