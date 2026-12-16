@@ -1708,4 +1708,5 @@ void ceph_con_v1_reset_protocol(struct ceph_connection *con)
 	lockdep_assert_held(&con->mutex);
 
 	con->v1.out_skip = 0;
+	memset(&con->v1.in_sr_kvec, 0, sizeof(con->v1.in_sr_kvec));
 }
