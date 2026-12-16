@@ -2271,10 +2271,12 @@ int nfs_atomic_open_v23(struct inode *dir, struct dentry *dentry,
 	 * handling.
 	 */
 	int error = 0;
+	bool retried = false;
 
 	if (dentry->d_name.len > NFS_SERVER(dir)->namelen)
 		return -ENAMETOOLONG;
 
+again:
 	if (open_flags & O_CREAT) {
 		error = nfs_do_create(dir, dentry, mode, open_flags);
 		if (!error) {
@@ -2290,12 +2292,19 @@ int nfs_atomic_open_v23(struct inode *dir, struct dentry *dentry,
 		} else if (error != -EEXIST || open_flags & O_EXCL)
 			return error;
 	}
-	if (d_in_lookup(dentry)) {
+	/* nfs_do_create() has unhashed the dentry on -EEXIST */
+	if (error == -EEXIST || d_in_lookup(dentry)) {
 		/* The only flags nfs_lookup considers are
 		 * LOOKUP_EXCL and LOOKUP_RENAME_TARGET, and
 		 * we want those to be zero so the lookup isn't skipped.
 		 */
 		res = nfs_lookup(dir, dentry, 0);
+		/* removed by another client in between: retry once */
+		if (error == -EEXIST && !res && d_really_is_negative(dentry) &&
+		    !retried) {
+			retried = true;
+			goto again;
+		}
 	}
 	return finish_no_open(file, res);
 
