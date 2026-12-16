@@ -733,6 +733,7 @@ static int ceph_finish_async_create(struct inode *dir, struct inode *inode,
 		ceph_dir_clear_complete(dir);
 		if (!d_unhashed(dentry))
 			d_drop(dentry);
+		remove_inode_hash(inode);
 		discard_new_inode(inode);
 	} else {
 		struct dentry *dn;
