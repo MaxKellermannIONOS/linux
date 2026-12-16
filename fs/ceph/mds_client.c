@@ -3237,8 +3237,8 @@ static struct ceph_msg *create_request_message(struct ceph_mds_session *session,
 			correct_dir = NULL;
 		rcu_read_unlock();
 		if (correct_dir) {
-			WARN_ONCE(1, "ceph: r_parent mismatch (had %llx wanted %llx) - updating\n",
-			          ceph_ino(old_parent), path_info1.vino.ino);
+			doutc(cl, "r_parent mismatch (had %llx wanted %llx) - updating\n",
+			      ceph_ino(old_parent), path_info1.vino.ino);
 			/*
 			 * Transfer CEPH_CAP_PIN from the old parent to the new one.
 			 * The pin was taken earlier in ceph_mdsc_submit_request().
