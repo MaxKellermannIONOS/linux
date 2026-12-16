@@ -998,9 +998,16 @@ ssize_t __ceph_getxattr(struct inode *inode, const char *name, void *value,
 	struct ceph_vxattr *vxattr;
 	int req_mask;
 	ssize_t err;
+	size_t n;
 
 	if (strncmp(name, XATTR_CEPH_PREFIX, XATTR_CEPH_PREFIX_LEN))
 		goto handle_non_vxattrs;
+
+	/* like CEPH_IOC_GET_LAYOUT */
+	n = str_has_prefix(name, "ceph.dir.layout") ?:
+	    str_has_prefix(name, "ceph.file.layout");
+	if (n && (!name[n] || name[n] == '.') && !capable(CAP_SYS_ADMIN))
+		return -EACCES;
 
 	/* let's see if a virtual xattr was requested */
 	vxattr = ceph_match_vxattr(inode, name);
