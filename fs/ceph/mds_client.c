@@ -4617,6 +4617,12 @@ skip_cap_auths:
 		mdsc->s_cap_auths = cap_auths;
 	}
 	if (op == CEPH_SESSION_CLOSE) {
+		/* may have been unregistered since mds_dispatch() checked */
+		if (__verify_registered_session(mdsc, session) < 0) {
+			mutex_unlock(&mdsc->mutex);
+			return;
+		}
+
 		/*
 		 * Pin the session for the rest of this function.  The
 		 * __unregister_session() call is deferred until after
