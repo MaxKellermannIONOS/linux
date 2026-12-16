@@ -319,7 +319,8 @@ called::
 This increases the invalidation counter in the cookie to cause outstanding
 reads to fail with -ESTALE, sets the coherency data and file size from the
 information supplied, blocks new I/O on the cookie and dispatches the cache to
-go and get rid of the old data.
+go and get rid of the old data.  If flags has FSCACHE_INVAL_KEEP_SIZE set, the
+size argument is ignored and the file size remains unchanged.
 
 Invalidation runs asynchronously in a worker thread so that it doesn't block
 too much.
