@@ -4148,6 +4148,7 @@ static void handle_reply(struct ceph_mds_session *session, struct ceph_msg *msg)
 	struct ceph_mds_request *req;
 	struct ceph_mds_reply_head *head = msg->front.iov_base;
 	struct ceph_mds_reply_info_parsed *rinfo;  /* parsed reply info */
+	struct inode *target = NULL;
 	struct ceph_snap_realm *realm;
 	unsigned int nofs_flags;
 	u64 tid;
@@ -4268,7 +4269,7 @@ static void handle_reply(struct ceph_mds_session *session, struct ceph_msg *msg)
 			mutex_lock(&session->s_mutex);
 			goto out_err;
 		}
-		req->r_target_inode = in;
+		target = in;
 	}
 
 	mutex_lock(&session->s_mutex);
@@ -4278,6 +4279,20 @@ static void handle_reply(struct ceph_mds_session *session, struct ceph_msg *msg)
 		ceph_msg_dump(msg);
 		goto out_err;
 	}
+
+	/*
+	 * ceph_mdsc_close_sessions() may have torn the session down.  The
+	 * target may still be I_NEW: nothing may wait for I_NEW under
+	 * mdsc->mutex.
+	 */
+	mutex_lock(&mdsc->mutex);
+	if (__verify_registered_session(mdsc, session) < 0)
+		err = -EIO;
+	/* the teardown reads it under mdsc->mutex */
+	req->r_target_inode = target;
+	mutex_unlock(&mdsc->mutex);
+	if (err < 0)
+		goto out_err;
 
 	/* snap trace */
 	realm = NULL;
@@ -4344,9 +4359,13 @@ out_err:
 	/* not filled, e.g. because the snap trace was bad */
 	if (req->r_target_inode &&
 	    (req->r_target_inode->i_state & I_NEW)) {
-		remove_inode_hash(req->r_target_inode);
-		discard_new_inode(req->r_target_inode);
+		target = req->r_target_inode;
+		/* the teardown reads it under mdsc->mutex */
+		mutex_lock(&mdsc->mutex);
 		req->r_target_inode = NULL;
+		mutex_unlock(&mdsc->mutex);
+		remove_inode_hash(target);
+		discard_new_inode(target);
 	}
 	spin_lock(&req->r_completion_lock);
 	if (!test_bit(CEPH_MDS_R_ABORTED, &req->r_req_flags)) {
