@@ -2280,8 +2280,8 @@ again:
 	if (open_flags & O_CREAT) {
 		error = nfs_do_create(dir, dentry, mode, open_flags);
 		if (!error) {
-			/* With UNCHECKED mode, a server may return NFS3_OK for
-			 * a pre-existing non-regular file (e.g. a symlink).
+			/* An NFSv2 server may return NFS_OK for a
+			 * pre-existing non-regular file (e.g. a symlink).
 			 * Let the VFS handle it; calling finish_open() would
 			 * hit no_open() and return -ENXIO.
 			 */

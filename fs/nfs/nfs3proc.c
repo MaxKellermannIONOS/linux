@@ -354,7 +354,7 @@ nfs3_proc_create(struct inode *dir, struct dentry *dentry, struct iattr *sattr,
 	data->arg.create.len = dentry->d_name.len;
 	data->arg.create.sattr = sattr;
 
-	data->arg.create.createmode = NFS3_CREATE_UNCHECKED;
+	data->arg.create.createmode = NFS3_CREATE_GUARDED;
 	if (flags & O_EXCL) {
 		data->arg.create.createmode  = NFS3_CREATE_EXCLUSIVE;
 		data->arg.create.verifier[0] = cpu_to_be32(jiffies);
@@ -378,11 +378,7 @@ nfs3_proc_create(struct inode *dir, struct dentry *dentry, struct iattr *sattr,
 				data->arg.create.createmode = NFS3_CREATE_GUARDED;
 				break;
 
-			case NFS3_CREATE_GUARDED:
-				data->arg.create.createmode = NFS3_CREATE_UNCHECKED;
-				break;
-
-			case NFS3_CREATE_UNCHECKED:
+			default:
 				goto out_release_acls;
 		}
 		nfs_fattr_init(data->res.dir_attr);
