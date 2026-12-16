@@ -1193,11 +1193,13 @@ void ceph_handle_snap(struct ceph_mds_client *mdsc,
 		}
 	}
 
+retry:
 	down_write(&mdsc->snap_rwsem);
 	locked_rwsem = 1;
 
 	if (op == CEPH_SNAP_OP_SPLIT) {
 		struct ceph_mds_snap_realm *ri;
+		bool wait = false;
 
 		/*
 		 * A "split" breaks part of an existing realm off into
@@ -1209,6 +1211,43 @@ void ceph_handle_snap(struct ceph_mds_client *mdsc,
 		 * advance p, as the realm update will occur below in
 		 * ceph_update_snap_trace. */
 		ri = p;
+
+		/* look up inodes instantiated since the lookup above */
+		for (i = 0; i < num_split_inos; i++) {
+			struct ceph_vino vino = {
+				.ino = le64_to_cpu(split_inos[i]),
+				.snap = CEPH_NOSNAP,
+			};
+
+			if (inodes[i] || ceph_vino_is_reserved(vino))
+				continue;
+			inodes[i] = ilookup5_nowait(sb, (unsigned long)vino.ino,
+						    ceph_ino_compare, &vino);
+			/* may be I_NEW, or its instantiation may have failed */
+			if (inodes[i])
+				wait = true;
+		}
+
+		if (wait) {
+			/*
+			 * Maybe not filled yet, and its owner may need
+			 * snap_rwsem: wait unlocked and retry, or it
+			 * might get the old realm after the split.
+			 */
+			up_write(&mdsc->snap_rwsem);
+			locked_rwsem = 0;
+			for (i = 0; i < num_split_inos; i++) {
+				if (!inodes[i])
+					continue;
+				wait_on_inode(inodes[i]);
+				/* instantiation failed: look it up again */
+				if (inode_unhashed(inodes[i])) {
+					ceph_iput_async(inodes[i]);
+					inodes[i] = NULL;
+				}
+			}
+			goto retry;
+		}
 
 		realm = ceph_lookup_snap_realm(mdsc, split);
 		if (!realm) {
@@ -1226,25 +1265,8 @@ void ceph_handle_snap(struct ceph_mds_client *mdsc,
 			struct inode *inode = inodes[i];
 			struct ceph_inode_info *ci;
 
-			if (!inode) {
-				struct ceph_vino vino = {
-					.ino = le64_to_cpu(split_inos[i]),
-					.snap = CEPH_NOSNAP,
-				};
-
-				/*
-				 * Instantiated after the lookup above?  Don't
-				 * wait for I_NEW; an inode that is not filled
-				 * yet has no realm and is skipped below.
-				 */
-				if (ceph_vino_is_reserved(vino))
-					continue;
-				inode = ilookup5_nowait(sb, (unsigned long)vino.ino,
-							ceph_ino_compare, &vino);
-				if (!inode)
-					continue;
-				inodes[i] = inode;
-			}
+			if (!inode)
+				continue;
 			ci = ceph_inode(inode);
 
 			spin_lock(&ci->i_ceph_lock);
