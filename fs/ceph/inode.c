@@ -1808,10 +1808,12 @@ retry_lookup:
 			pr_err_client(cl, "badness %p %llx.%llx\n", in,
 				      ceph_vinop(in));
 			req->r_target_inode = NULL;
-			if (in->i_state & I_NEW)
+			if (in->i_state & I_NEW) {
+				remove_inode_hash(in);
 				discard_new_inode(in);
-			else
+			} else {
 				ceph_iput_async(in);
+			}
 			goto done;
 		}
 		if (in->i_state & I_NEW)
@@ -2027,6 +2029,7 @@ static int readdir_prepopulate_inodes_only(struct ceph_mds_request *req,
 			err = rc;
 			if (in->i_state & I_NEW) {
 				ihold(in);
+				remove_inode_hash(in);
 				discard_new_inode(in);
 			}
 		} else if (in->i_state & I_NEW) {
@@ -2243,6 +2246,7 @@ retry_lookup:
 			if (d_really_is_negative(dn)) {
 				if (in->i_state & I_NEW) {
 					ihold(in);
+					remove_inode_hash(in);
 					discard_new_inode(in);
 				}
 				ceph_iput_async(in);
