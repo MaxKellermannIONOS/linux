@@ -1232,8 +1232,12 @@ int __ceph_setxattr(struct inode *inode, const char *name,
 	}
 
 	/* pass any unhandled ceph.* xattrs through to the MDS */
-	if (!strncmp(name, XATTR_CEPH_PREFIX, XATTR_CEPH_PREFIX_LEN))
+	if (!strncmp(name, XATTR_CEPH_PREFIX, XATTR_CEPH_PREFIX_LEN)) {
+		/* like the Ceph ioctls */
+		if (!capable(CAP_SYS_ADMIN))
+			return -EACCES;
 		goto do_sync_unlocked;
+	}
 
 	/* preallocate memory for xattr name, value, index node */
 	err = -ENOMEM;
