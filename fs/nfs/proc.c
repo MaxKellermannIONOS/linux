@@ -251,12 +251,21 @@ nfs_proc_create(struct inode *dir, struct dentry *dentry, struct iattr *sattr,
 	data = nfs_alloc_createdata(dir, dentry, sattr);
 	if (data == NULL)
 		goto out;
+	/* NFSv2 has no guarded create */
+	status = nfs_proc_lookup(dir, dentry, &dentry->d_name, data->res.fh,
+				 data->res.fattr);
+	if (status != -ENOENT) {
+		if (status == 0)
+			status = -EEXIST;
+		goto out_free;
+	}
 	msg.rpc_argp = &data->arg;
 	msg.rpc_resp = &data->res;
 	status = rpc_call_sync(NFS_CLIENT(dir), &msg, 0);
 	nfs_mark_for_revalidate(dir);
 	if (status == 0)
 		status = nfs_instantiate(dentry, data->res.fh, data->res.fattr);
+out_free:
 	nfs_free_createdata(data);
 out:
 	dprintk("NFS reply create: %d\n", status);
