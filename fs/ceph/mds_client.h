@@ -318,6 +318,8 @@ struct ceph_mds_request {
 #define CEPH_MDS_R_ASYNC		(8) /* async request */
 #define CEPH_MDS_R_FSCRYPT_FILE		(9) /* must marshal fscrypt_file field */
 #define CEPH_MDS_R_FRAGILE		(10) /* fail on session loss */
+#define CEPH_MDS_R_ASYNC_PUBLISHING	(11) /* async create not linked yet */
+#define CEPH_MDS_R_ASYNC_RESEND		(12) /* resend once it is linked */
 	unsigned long	r_req_flags;
 
 	struct mutex r_fill_mutex;
@@ -610,6 +612,8 @@ ceph_mdsc_create_request(struct ceph_mds_client *mdsc, int op, int mode);
 extern int ceph_mdsc_submit_request(struct ceph_mds_client *mdsc,
 				    struct inode *dir,
 				    struct ceph_mds_request *req);
+extern void ceph_mdsc_resend_async_create(struct ceph_mds_client *mdsc,
+					  struct ceph_mds_request *req);
 int ceph_mdsc_wait_request(struct ceph_mds_client *mdsc,
 			struct ceph_mds_request *req,
 			ceph_mds_request_wait_callback_t wait_func);

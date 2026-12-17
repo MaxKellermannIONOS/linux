@@ -482,13 +482,6 @@ struct ceph_dentry_info {
 #define CEPH_DENTRY_ASYNC_UNLINK_BIT	(4)
 #define CEPH_DENTRY_ASYNC_UNLINK	(1 << CEPH_DENTRY_ASYNC_UNLINK_BIT)
 
-/**
- * An asynchronous create is in flight for this dentry; waiters block
- * on the bit until the create completes.
- */
-#define CEPH_DENTRY_ASYNC_CREATE_BIT	(5)
-#define CEPH_DENTRY_ASYNC_CREATE	(1 << CEPH_DENTRY_ASYNC_CREATE_BIT)
-
 /* lease_renew_at records the send time of an outstanding renewal. */
 #define CEPH_DENTRY_LEASE_RENEWING	BIT(6)
 
