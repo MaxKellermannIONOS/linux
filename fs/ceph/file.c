@@ -600,11 +600,21 @@ static void ceph_async_create_cb(struct ceph_mds_client *mdsc,
 {
 	struct ceph_client *cl = mdsc->fsc->client;
 	struct dentry *dentry = req->r_dentry;
-	struct inode *dinode = d_inode(dentry);
+	struct inode *dinode;
 	struct inode *tinode = req->r_target_inode;
 	int result = req->r_err ? req->r_err :
 			le32_to_cpu(req->r_reply_info.head->result);
 
+	/* not published yet: the creator calls us */
+	spin_lock(&dentry->d_lock);
+	if (test_bit(CEPH_MDS_R_ASYNC_PUBLISHING, &req->r_req_flags)) {
+		set_bit(CEPH_MDS_R_ASYNC_DONE, &req->r_req_flags);
+		spin_unlock(&dentry->d_lock);
+		return;
+	}
+	spin_unlock(&dentry->d_lock);
+
+	dinode = d_inode(dentry);
 	WARN_ON_ONCE(dinode && tinode && dinode != tinode);
 
 	/* MDS changed -- caller must resubmit */
@@ -650,6 +660,22 @@ static void ceph_async_create_cb(struct ceph_mds_client *mdsc,
 	}
 out:
 	ceph_mdsc_release_dir_caps(req);
+}
+
+/*
+ * The creator is done publishing the new inode, or failed.  Returns
+ * true if the request completed meanwhile and left the callback to it.
+ */
+static bool ceph_async_create_published(struct ceph_mds_request *req)
+{
+	struct dentry *dentry = req->r_dentry;
+	bool done;
+
+	spin_lock(&dentry->d_lock);
+	clear_bit_unlock(CEPH_MDS_R_ASYNC_PUBLISHING, &req->r_req_flags);
+	done = test_and_clear_bit(CEPH_MDS_R_ASYNC_DONE, &req->r_req_flags);
+	spin_unlock(&dentry->d_lock);
+	return done;
 }
 
 static int ceph_finish_async_create(struct inode *dir, struct inode *inode,
@@ -792,12 +818,16 @@ static int ceph_finish_async_create(struct inode *dir, struct inode *inode,
 	/* before a forward can see that it is published */
 	if (ret)
 		set_bit(CEPH_MDS_R_ASYNC_FAILED, &req->r_req_flags);
-	clear_bit_unlock(CEPH_MDS_R_ASYNC_PUBLISHING, &req->r_req_flags);
+	if (ceph_async_create_published(req))
+		ceph_async_create_cb(mdsc, req);
 
 	/* forwarded meanwhile? */
 	ceph_mdsc_resend_async_create(mdsc, req);
 	ceph_put_mds_session(session);
 
+	/* the callback failed it meanwhile?  Don't open it. */
+	if (!ret && ceph_inode_is_shutdown(inode))
+		ret = -EIO;
 	if (!ret)
 		ret = finish_open(file, dentry, ceph_open);
 	return ret;
@@ -962,6 +992,8 @@ retry:
 							       &as_ctx, &lo);
 				new_inode = NULL;
 			} else if (err == -EJUKEBOX) {
+				if (ceph_async_create_published(req))
+					ceph_async_create_cb(mdsc, req);
 				/* before its number may be reused */
 				remove_inode_hash(new_inode);
 				discard_new_inode(new_inode);
@@ -974,6 +1006,8 @@ retry:
 				ceph_put_string(rcu_dereference_raw(lo.pool_ns));
 				goto retry;
 			} else {
+				if (ceph_async_create_published(req))
+					ceph_async_create_cb(mdsc, req);
 				remove_inode_hash(new_inode);
 				discard_new_inode(new_inode);
 				new_inode = NULL;
