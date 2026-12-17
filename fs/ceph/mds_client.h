@@ -321,6 +321,7 @@ struct ceph_mds_request {
 #define CEPH_MDS_R_FRAGILE		(10) /* fail on session loss */
 #define CEPH_MDS_R_ASYNC_PUBLISHING	(11) /* async create not linked yet */
 #define CEPH_MDS_R_ASYNC_RESEND		(12) /* resend once it is linked */
+#define CEPH_MDS_R_ASYNC_DONE		(13) /* completed before it was linked */
 	unsigned long	r_req_flags;
 
 	struct mutex r_fill_mutex;
