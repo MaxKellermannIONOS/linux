@@ -4261,7 +4261,11 @@ static void handle_reply(struct ceph_mds_session *session, struct ceph_msg *msg)
 		goto out_err;
 	}
 
-	/* ceph_mdsc_close_sessions() may have torn the session down */
+	/*
+	 * ceph_mdsc_close_sessions() may have torn the session down.  The
+	 * target may still be I_NEW: nothing may wait for I_NEW under
+	 * mdsc->mutex.
+	 */
 	mutex_lock(&mdsc->mutex);
 	if (__verify_registered_session(mdsc, session) < 0)
 		err = -EIO;
@@ -4336,9 +4340,13 @@ out_err:
 	/* not filled, e.g. because the snap trace was bad */
 	if (req->r_target_inode &&
 	    (req->r_target_inode->i_state & I_NEW)) {
-		remove_inode_hash(req->r_target_inode);
-		discard_new_inode(req->r_target_inode);
+		target = req->r_target_inode;
+		/* the teardown reads it under mdsc->mutex */
+		mutex_lock(&mdsc->mutex);
 		req->r_target_inode = NULL;
+		mutex_unlock(&mdsc->mutex);
+		remove_inode_hash(target);
+		discard_new_inode(target);
 	}
 	spin_lock(&req->r_completion_lock);
 	if (!test_bit(CEPH_MDS_R_ABORTED, &req->r_req_flags)) {
