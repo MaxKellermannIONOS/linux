@@ -423,6 +423,9 @@ nfs3_proc_create(struct inode *dir, struct dentry *dentry, struct iattr *sattr,
 	status = nfs3_proc_setacls(d_inode(dentry), acl, default_acl);
 
 out_dput:
+	/* the file was created, -EEXIST would mean the opposite */
+	if (status == -EEXIST)
+		status = -EIO;
 	dput(d_alias);
 out_release_acls:
 	posix_acl_release(acl);
