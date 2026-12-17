@@ -5459,10 +5459,11 @@ static int send_mds_reconnect(struct ceph_mds_client *mdsc,
 
 	/* s_mutex -> mdsc->mutex matches cleanup_session_requests() order. */
 	mutex_lock(&mdsc->mutex);
-	if (mds >= mdsc->max_sessions || mdsc->sessions[mds] != session) {
+	if (mds >= mdsc->max_sessions || mdsc->sessions[mds] != session ||
+	    ceph_sessions_torn_down(mdsc->fsc)) {
 		mutex_unlock(&mdsc->mutex);
 		pr_info_client(cl,
-			       "mds%d skipping reconnect, session unregistered\n",
+			       "mds%d skipping reconnect, session unregistered or client fenced\n",
 			       mds);
 		mutex_unlock(&session->s_mutex);
 		ceph_msg_put(reply);
@@ -5514,7 +5515,8 @@ static int send_mds_reconnect(struct ceph_mds_client *mdsc,
 	mutex_lock(&mdsc->mutex);
 	if (mdsc->sessions[mds] != session ||
 	    session->s_state != CEPH_MDS_SESSION_RECONNECTING ||
-	    !ceph_mdsmap_get_addr(mdsc->mdsmap, mds)) {
+	    !ceph_mdsmap_get_addr(mdsc->mdsmap, mds) ||
+	    ceph_sessions_torn_down(mdsc->fsc)) {
 		/* not if it was closed meanwhile */
 		if (session->s_state == CEPH_MDS_SESSION_RECONNECTING)
 			session->s_state = old_state;
@@ -5783,7 +5785,8 @@ static void check_new_map(struct ceph_mds_client *mdsc,
 			mutex_unlock(&mdsc->mutex);
 			clear_bit(i, targets);
 			rc = send_mds_reconnect(mdsc, s);
-			if (rc)
+			/* -ENOENT: skipped, e.g. because of fencing */
+			if (rc && rc != -ENOENT)
 				pr_warn_client(cl,
 					       "mds%d reconnect failed: %d\n",
 					       i, rc);
@@ -5877,7 +5880,7 @@ static void check_new_map(struct ceph_mds_client *mdsc,
 		doutc(cl, "send reconnect to export target mds.%d\n", i);
 		mutex_unlock(&mdsc->mutex);
 		err = send_mds_reconnect(mdsc, s);
-		if (err)
+		if (err && err != -ENOENT)
 			pr_warn_client(cl,
 				       "mds%d export target reconnect failed: %d\n",
 				       i, err);
@@ -7048,7 +7051,7 @@ static void mds_peer_reset(struct ceph_connection *con)
 	mds_state = ceph_mdsmap_get_state(mdsc->mdsmap, s->s_mds);
 	mutex_unlock(&mdsc->mutex);
 
-	if (READ_ONCE(mdsc->fsc->mount_state) == CEPH_MOUNT_FENCE_IO ||
+	if (ceph_sessions_torn_down(mdsc->fsc) ||
 	    mds_state < CEPH_MDS_STATE_RECONNECT)
 		return;
 
