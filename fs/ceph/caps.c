@@ -4168,17 +4168,6 @@ static bool handle_cap_trunc(struct inode *inode,
 }
 
 /*
- * The client is fenced or force unmounted: the teardown of the sessions
- * removes all caps.
- */
-static bool ceph_caps_torn_down(struct ceph_mds_client *mdsc)
-{
-	int state = READ_ONCE(mdsc->fsc->mount_state);
-
-	return state == CEPH_MOUNT_FENCE_IO || state == CEPH_MOUNT_SHUTDOWN;
-}
-
-/*
  * Handle EXPORT from MDS.  Cap is being migrated _from_ this mds to a
  * different one.  If we are the most recent migration we've seen (as
  * indicated by mseq), make note of the migrating cap bits for the
@@ -4295,7 +4284,7 @@ retry:
 			mutex_lock_nested(&session->s_mutex,
 					  SINGLE_DEPTH_NESTING);
 		}
-		if (ceph_caps_torn_down(mdsc)) {
+		if (ceph_sessions_torn_down(mdsc->fsc)) {
 			mutex_unlock(&session->s_mutex);
 			mutex_unlock(&tsession->s_mutex);
 			ceph_put_mds_session(tsession);
@@ -4306,7 +4295,7 @@ retry:
 		__ceph_mdsc_readmit_caps(mdsc, tsession);
 		mutex_unlock(&mdsc->mutex);
 		new_cap = ceph_get_cap(mdsc, NULL);
-	} else if (ceph_caps_torn_down(mdsc)) {
+	} else if (ceph_sessions_torn_down(mdsc->fsc)) {
 		return;
 	} else {
 		if (tsession == ERR_PTR(-EAGAIN))
