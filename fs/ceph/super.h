@@ -883,6 +883,7 @@ static inline u64 ceph_get_truncate_pagecache_size(const struct ceph_inode_info 
 					   * force a cap message to the MDS once
 					   * the deferred work completes
 					   */
+#define CEPH_I_HASHED		(1 << 16) /* counted in total_inodes */
 
 /*
  * Masks of ceph inode work.
