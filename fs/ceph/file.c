@@ -749,7 +749,9 @@ static int ceph_finish_async_create(struct inode *dir, struct inode *inode,
 			 * that point and don't worry about setting
 			 * CEPH_I_ASYNC_CREATE.
 			 */
-			ceph_inode(inode)->i_ceph_flags = CEPH_I_ASYNC_CREATE;
+			spin_lock(&ceph_inode(inode)->i_ceph_lock);
+			ceph_inode(inode)->i_ceph_flags |= CEPH_I_ASYNC_CREATE;
+			spin_unlock(&ceph_inode(inode)->i_ceph_lock);
 			unlock_new_inode(inode);
 		}
 		if (d_in_lookup(dentry) || d_really_is_negative(dentry)) {
