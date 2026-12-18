@@ -1888,8 +1888,11 @@ retry_lookup:
 		BUG_ON(!req->r_target_inode);
 
 		in = req->r_target_inode;
-		err = ceph_fill_inode(in, req->r_locked_page, &rinfo->targeti,
-				NULL, session,
+		/* the caller may have released its page after an abort */
+		err = ceph_fill_inode(in,
+				test_bit(CEPH_MDS_R_ABORTED, &req->r_req_flags) ?
+				NULL : req->r_locked_page,
+				&rinfo->targeti, NULL, session,
 				(!test_bit(CEPH_MDS_R_ABORTED, &req->r_req_flags) &&
 				 !test_bit(CEPH_MDS_R_ASYNC, &req->r_req_flags) &&
 				 rinfo->head->result == 0) ?  req->r_fmode : -1,
