@@ -5197,6 +5197,12 @@ int ceph_encode_dentry_release(void **p, struct dentry *dentry,
 	spin_lock(&dentry->d_lock);
 	if (ret && di->lease_session && di->lease_session->s_mds == mds) {
 		int len = dentry->d_name.len;
+
+		/* create_request_message() reserves NAME_MAX */
+		if (len > NAME_MAX) {
+			spin_unlock(&dentry->d_lock);
+			return -ENAMETOOLONG;
+		}
 		doutc(cl, "%p mds%d seq %d\n",  dentry, mds,
 		      (int)di->lease_seq);
 		rel->dname_seq = cpu_to_le32(di->lease_seq);
