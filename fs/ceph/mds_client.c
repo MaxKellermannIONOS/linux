@@ -3312,10 +3312,11 @@ static struct ceph_msg *create_request_message(struct ceph_mds_session *session,
 		(!!req->r_inode_drop + !!req->r_dentry_drop +
 		 !!req->r_old_inode_drop + !!req->r_old_dentry_drop);
 
+	/* dentry release names, see ceph_encode_dentry_release() */
 	if (req->r_dentry_drop)
-		len += path_info1.pathlen;
+		len += NAME_MAX;
 	if (req->r_old_dentry_drop)
-		len += path_info2.pathlen;
+		len += NAME_MAX;
 
 	/* MClientRequest tail */
 
