@@ -505,6 +505,11 @@ retry:
 			to = round_up(to, cache->bsize);
 		else
 			to = round_down(to, cache->bsize);
+		/* no whole block cached */
+		if (to <= start) {
+			why = cachefiles_trace_read_found_part;
+			goto download_and_store;
+		}
 		len = to - start;
 		*_len = len;
 	}
