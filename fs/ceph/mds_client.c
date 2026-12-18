@@ -3761,23 +3761,13 @@ static void __do_request(struct ceph_mds_client *mdsc,
 	clear_bit(CEPH_MDS_R_ASYNC_RESEND, &req->r_req_flags);
 
 	/*
-         * The request may already have reached its terminal state,
-         * either because a reply/forward arrived or because
-         * ceph_mdsc_wait_request() aborted it.  Sample that state
-         * under r_completion_lock so we agree with those paths, which
-         * no longer all serialize on mdsc->mutex.
-         *
-         * This is only a point-in-time check.  Since the abort path
-         * does not own mdsc->mutex, CEPH_MDS_R_ABORTED may be set
-         * concurrently after this snapshot while we go on to choose a
-         * MDS and send the request, so a request can be sent (or
-         * queued) after it has been aborted.  That is harmless:
-         * ABORTED is re-checked at every consumer: handle_reply()
-         * discards the reply, ceph_fill_trace() skips the work that
-         * relies on locks held by the (now returned) caller, and the
-         * next __do_request() sees the flag and unregisters the
-         * request.  ABORTED is an advisory "stop waiting" flag, not a
-         * send barrier.
+	 * The request may already have reached its terminal state,
+	 * either because a reply/forward arrived or because
+	 * ceph_mdsc_wait_request() aborted it.  Sample that state
+	 * under r_completion_lock so we agree with handle_reply(),
+	 * which does not hold mdsc->mutex.  The abort holds it, so an
+	 * aborted request is never sent: its message may be built from
+	 * names that the caller no longer locks.
 	 */
 	spin_lock(&req->r_completion_lock);
 	done = req->r_err || test_bit(CEPH_MDS_R_GOT_RESULT, &req->r_req_flags);
@@ -4113,8 +4103,10 @@ int ceph_mdsc_wait_request(struct ceph_mds_client *mdsc,
 		 * r_completion_lock before deciding to abort.  r_fill_mutex
 		 * additionally fences ceph_fill_trace()/ceph_readdir_prepopulate(),
 		 * which consult CEPH_MDS_R_ABORTED while relying on locks (dir
-		 * mutex) held by our caller.
+		 * mutex) held by our caller.  mdsc->mutex fences the
+		 * message builders, which use the names locked by our caller.
 		 */
+		mutex_lock(&mdsc->mutex);
 		mutex_lock(&req->r_fill_mutex);
 		spin_lock(&req->r_completion_lock);
 		got_result = test_bit(CEPH_MDS_R_GOT_RESULT, &req->r_req_flags);
@@ -4125,6 +4117,7 @@ int ceph_mdsc_wait_request(struct ceph_mds_client *mdsc,
 		}
 		spin_unlock(&req->r_completion_lock);
 		mutex_unlock(&req->r_fill_mutex);
+		mutex_unlock(&mdsc->mutex);
 	} else {
 		/*
 		 * The wait completed, so complete_all() has run and the terminal
@@ -4520,12 +4513,9 @@ static void handle_forward(struct ceph_mds_client *mdsc,
 		/* resend. forward race not possible; mds would drop */
 		doutc(cl, "forward tid %llu to mds%d (we resend)\n", tid, next_mds);
 		/*
-		 * The request had not reached its terminal state when sampled
-		 * above.  It may now race an abort from
-		 * ceph_mdsc_wait_request(), which no longer serializes on
-		 * mdsc->mutex; __do_request() re-checks the terminal state
-		 * under r_completion_lock and unregisters instead of resending
-		 * if that happened, so this is safe.
+		 * A reply may complete the request concurrently;
+		 * __do_request() re-checks the terminal state under
+		 * r_completion_lock and unregisters it instead.
 		 */
 		req->r_attempts = 0;
 		req->r_num_fwd = fwd_seq;
