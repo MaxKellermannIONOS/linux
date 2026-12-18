@@ -959,7 +959,14 @@ retry:
 				new_inode = NULL;
 				goto out_req;
 			}
-			WARN_ON_ONCE(!(new_inode->i_state & I_NEW));
+			/* the number is in use? */
+			if (WARN_ON_ONCE(!(new_inode->i_state & I_NEW))) {
+				iput(new_inode);
+				new_inode = NULL;
+				err = -EIO;
+				ceph_put_string(rcu_dereference_raw(lo.pool_ns));
+				goto out_req;
+			}
 
 			set_bit(CEPH_MDS_R_ASYNC_PUBLISHING, &req->r_req_flags);
 
