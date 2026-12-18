@@ -3273,8 +3273,7 @@ static struct ceph_msg *create_request_message(struct ceph_mds_session *session,
 	}
 
 	/* If r_old_dentry is set, then assume that its parent is locked */
-	if (req->r_old_dentry &&
-	    !(req->r_old_dentry->d_flags & DCACHE_DISCONNECTED))
+	if (req->r_old_dentry && !req->r_ino2.ino)
 		old_dentry = req->r_old_dentry;
 	ret = set_request_path_attr(mdsc, NULL, old_dentry,
 				    req->r_old_dentry_dir,
