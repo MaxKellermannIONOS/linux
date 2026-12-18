@@ -5420,7 +5420,7 @@ static int send_mds_reconnect(struct ceph_mds_client *mdsc,
 	/* s_mutex -> mdsc->mutex matches cleanup_session_requests() order. */
 	mutex_lock(&mdsc->mutex);
 	if (mds >= mdsc->max_sessions || mdsc->sessions[mds] != session ||
-	    READ_ONCE(mdsc->fsc->mount_state) == CEPH_MOUNT_FENCE_IO) {
+	    ceph_sessions_torn_down(mdsc->fsc)) {
 		mutex_unlock(&mdsc->mutex);
 		pr_info_client(cl,
 			       "mds%d skipping reconnect, session unregistered or client fenced\n",
@@ -5476,7 +5476,7 @@ static int send_mds_reconnect(struct ceph_mds_client *mdsc,
 	if (mdsc->sessions[mds] != session ||
 	    session->s_state != CEPH_MDS_SESSION_RECONNECTING ||
 	    !ceph_mdsmap_get_addr(mdsc->mdsmap, mds) ||
-	    READ_ONCE(mdsc->fsc->mount_state) == CEPH_MOUNT_FENCE_IO) {
+	    ceph_sessions_torn_down(mdsc->fsc)) {
 		/* not if it was closed meanwhile */
 		if (session->s_state == CEPH_MDS_SESSION_RECONNECTING)
 			session->s_state = old_state;
@@ -7009,7 +7009,7 @@ static void mds_peer_reset(struct ceph_connection *con)
 	mds_state = ceph_mdsmap_get_state(mdsc->mdsmap, s->s_mds);
 	mutex_unlock(&mdsc->mutex);
 
-	if (READ_ONCE(mdsc->fsc->mount_state) == CEPH_MOUNT_FENCE_IO ||
+	if (ceph_sessions_torn_down(mdsc->fsc) ||
 	    mds_state < CEPH_MDS_STATE_RECONNECT)
 		return;
 
