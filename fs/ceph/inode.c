@@ -3519,6 +3519,8 @@ void ceph_inode_shutdown(struct inode *inode)
 	}
 	spin_unlock(&ci->i_ceph_lock);
 
+	wake_up_all(&ceph_inode_to_fs_client(inode)->mdsc->cap_flushing_wq);
+
 	if (invalidate)
 		ceph_queue_invalidate(inode);
 	while (iputs--)
