@@ -4747,8 +4747,9 @@ flush_cap_releases:
 	 * along for the mds (who clearly thinks we still have this
 	 * cap).
 	 */
-	if (do_cap_release) {
+	if (do_cap_release)
 		cap = ceph_get_cap(mdsc, NULL);
+	if (do_cap_release && cap) {
 		cap->cap_ino = vino.ino;
 		cap->queue_release = true;
 		cap->cap_id = le64_to_cpu(h->cap_id);
