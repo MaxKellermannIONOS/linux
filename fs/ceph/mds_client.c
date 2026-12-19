@@ -5739,9 +5739,9 @@ static void check_new_map(struct ceph_mds_client *mdsc,
 			mutex_lock(&mdsc->mutex);
 			__wake_requests(mdsc, &s->s_waiting);
 			ceph_put_mds_session(s);
+			kick_requests(mdsc, i);
 			if (mdsc->mdsmap->m_epoch != map_epoch)
 				return;
-			kick_requests(mdsc, i);
 			continue;
 		}
 
