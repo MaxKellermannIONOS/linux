@@ -327,8 +327,12 @@ static void nfs_netfs_issue_read(struct netfs_io_subrequest *sreq)
 	netfs->pos = (unsigned long long)start << PAGE_SHIFT;
 
 	xa_for_each_range(&sreq->rreq->mapping->i_pages, idx, page, start, last) {
+		struct folio *folio = page_folio(page);
+
+		/* the READs start at the first folio */
+		netfs->pos = min_t(u64, netfs->pos, folio_pos(folio));
 		/* nfs_read_add_folio() may schedule() due to pNFS layout and other RPCs  */
-		err = nfs_read_add_folio(&pgio, ctx, page_folio(page));
+		err = nfs_read_add_folio(&pgio, ctx, folio);
 		if (err < 0) {
 			netfs->error = err;
 			goto out;
