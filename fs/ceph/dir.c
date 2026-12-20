@@ -1208,7 +1208,9 @@ out:
 	if (!IS_ERR(ret)) {
 		if (ret)
 			dentry = ret;
-		ceph_init_inode_acls(d_inode(dentry), &as_ctx);
+		/* a snapshot has the ACLs of its directory */
+		if (op == CEPH_MDS_OP_MKDIR)
+			ceph_init_inode_acls(d_inode(dentry), &as_ctx);
 	} else {
 		d_drop(dentry);
 	}
