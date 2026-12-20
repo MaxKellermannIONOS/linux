@@ -1241,6 +1241,7 @@ void ceph_mdsc_release_request(struct kref *kref)
 	}
 	ceph_iput_async(req->r_target_inode);
 	ceph_iput_async(req->r_new_inode);
+	ceph_iput_async(req->r_old_inode);
 	if (req->r_dentry)
 		dput(req->r_dentry);
 	if (req->r_old_dentry)
