@@ -1720,6 +1720,9 @@ static void __ceph_flush_snaps(struct ceph_inode_info *ci,
 
 		ret = -ENOENT;
 		list_for_each_entry(iter, &ci->i_cap_flush_list, i_list) {
+			/* not past the batch: maybe no capsnap */
+			if (iter->tid > last_tid)
+				break;
 			if (iter->tid >= first_tid) {
 				cf = iter;
 				ret = 0;
