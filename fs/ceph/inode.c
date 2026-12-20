@@ -2603,8 +2603,9 @@ retry:
 	      ci->i_truncate_pending, to);
 	spin_unlock(&ci->i_ceph_lock);
 
-	ceph_fscache_resize(inode, to);
 	truncate_pagecache(inode, to);
+	/* after the truncated folios were written to the cache */
+	ceph_fscache_resize(inode, to);
 
 	spin_lock(&ci->i_ceph_lock);
 	if (to == ceph_get_truncate_pagecache_size(ci)) {
