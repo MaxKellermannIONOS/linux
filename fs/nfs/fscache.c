@@ -312,7 +312,7 @@ static void nfs_netfs_issue_read(struct netfs_io_subrequest *sreq)
 	int err;
 
 	start = (sreq->start + sreq->transferred) >> PAGE_SHIFT;
-	last = ((sreq->start + sreq->len - sreq->transferred - 1) >> PAGE_SHIFT);
+	last = (sreq->start + sreq->len - 1) >> PAGE_SHIFT;
 
 	nfs_pageio_init_read(&pgio, inode, false,
 			     &nfs_async_read_completion_ops);
@@ -324,6 +324,7 @@ static void nfs_netfs_issue_read(struct netfs_io_subrequest *sreq)
 	}
 
 	pgio.pg_netfs = netfs; /* used in completion */
+	netfs->pos = (unsigned long long)start << PAGE_SHIFT;
 
 	xa_for_each_range(&sreq->rreq->mapping->i_pages, idx, page, start, last) {
 		/* nfs_read_add_folio() may schedule() due to pNFS layout and other RPCs  */

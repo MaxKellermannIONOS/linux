@@ -51,6 +51,8 @@ struct nfs_netfs_io_data {
 	 */
 	atomic64_t	transferred;
 	int		error;
+	/* where the RPCs start reading */
+	unsigned long long pos;
 };
 
 static inline void nfs_netfs_get(struct nfs_netfs_io_data *netfs)
@@ -60,6 +62,9 @@ static inline void nfs_netfs_get(struct nfs_netfs_io_data *netfs)
 
 static inline void nfs_netfs_put(struct nfs_netfs_io_data *netfs)
 {
+	struct netfs_io_subrequest *sreq = netfs->sreq;
+	s64 end;
+
 	/* Only the last RPC completion should call netfs_subreq_terminated() */
 	if (!refcount_dec_and_test(&netfs->refcount))
 		return;
@@ -71,9 +76,11 @@ static inline void nfs_netfs_put(struct nfs_netfs_io_data *netfs)
 	 * page of the file.
 	 * Correct the final length here to be no larger than the netfs subrequest
 	 * length, and thus avoid netfs's "Subreq overread" warning message.
+	 * A reissued subrequest keeps its earlier progress.
 	 */
-	netfs->sreq->transferred = min_t(s64, netfs->sreq->len,
-					 atomic64_read(&netfs->transferred));
+	end = netfs->pos + atomic64_read(&netfs->transferred) - sreq->start;
+	if (end > (s64)sreq->transferred)
+		sreq->transferred = min_t(s64, sreq->len, end);
 	netfs->sreq->error = netfs->error;
 	netfs_read_subreq_terminated(netfs->sreq);
 	kfree(netfs);
