@@ -6058,7 +6058,9 @@ void ceph_mdsc_lease_send_msg(struct ceph_mds_session *session,
 		return;
 	lease = msg->front.iov_base;
 	lease->action = action;
+	lease->mask = 0;
 	lease->seq = cpu_to_le32(seq);
+	lease->duration_ms = 0;
 
 	spin_lock(&dentry->d_lock);
 	if (WARN_ON_ONCE(dentry->d_name.len > NAME_MAX)) {
@@ -6073,6 +6075,8 @@ void ceph_mdsc_lease_send_msg(struct ceph_mds_session *session,
 	put_unaligned_le32(dentry->d_name.len, lease + 1);
 	memcpy((void *)(lease + 1) + 4,
 	       dentry->d_name.name, dentry->d_name.len);
+	msg->front.iov_len = sizeof(*lease) + sizeof(u32) + dentry->d_name.len;
+	msg->hdr.front_len = cpu_to_le32(msg->front.iov_len);
 	spin_unlock(&dentry->d_lock);
 
 	ceph_con_send(&session->s_con, msg);
