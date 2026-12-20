@@ -431,10 +431,12 @@ struct inode *ceph_get_snapdir(struct inode *parent)
 
 	return inode;
 err:
-	if ((inode->i_state & I_NEW))
+	if ((inode->i_state & I_NEW)) {
+		remove_inode_hash(inode);
 		discard_new_inode(inode);
-	else
+	} else {
 		iput(inode);
+	}
 	return ERR_PTR(ret);
 }
 
