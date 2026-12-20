@@ -79,7 +79,8 @@ static inline void nfs_netfs_put(struct nfs_netfs_io_data *netfs)
 	 * A reissued subrequest keeps its earlier progress.
 	 */
 	end = netfs->pos + atomic64_read(&netfs->transferred) - sreq->start;
-	if (end > (s64)sreq->transferred)
+	/* after an error, the bytes read may not be contiguous */
+	if (!netfs->error && end > (s64)sreq->transferred)
 		sreq->transferred = min_t(s64, sreq->len, end);
 	netfs->sreq->error = netfs->error;
 	netfs_read_subreq_terminated(netfs->sreq);

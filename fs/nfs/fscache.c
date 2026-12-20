@@ -340,6 +340,8 @@ static void nfs_netfs_issue_read(struct netfs_io_subrequest *sreq)
 	}
 out:
 	nfs_pageio_complete_read(&pgio);
+	if (pgio.pg_error < 0)
+		netfs->error = pgio.pg_error;
 	nfs_netfs_put(netfs);
 }
 
