@@ -1480,8 +1480,11 @@ retry:
 			spin_unlock(&fsc->async_unlink_conflict_lock);
 
 			spin_lock(&dentry->d_lock);
-			di->flags &= ~CEPH_DENTRY_ASYNC_UNLINK;
+			clear_and_wake_up_bit(CEPH_DENTRY_ASYNC_UNLINK_BIT,
+					      &di->flags);
 			spin_unlock(&dentry->d_lock);
+
+			synchronize_rcu();
 
 			if (err == -EJUKEBOX) {
 				try_async = false;
