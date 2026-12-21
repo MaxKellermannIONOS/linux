@@ -255,7 +255,7 @@ static void finish_netfs_read(struct ceph_osd_request *req)
 					osd_data->pages, subreq->start,
 					op->extent.sparse_ext,
 					op->extent.sparse_ext_cnt);
-			if (err > subreq->len)
+			if (err > 0 && err > subreq->len)
 				err = subreq->len;
 		}
 		if (err > 0)
