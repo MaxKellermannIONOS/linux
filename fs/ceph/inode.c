@@ -801,7 +801,7 @@ struct inode *ceph_alloc_inode(struct super_block *sb)
 	ci->i_max_bytes = 0;
 	ci->i_max_files = 0;
 
-	RCU_INIT_POINTER(ci->i_layout.pool_ns, NULL);
+	memset(&ci->i_layout, 0, sizeof(ci->i_layout));
 
 	mutex_init(&ci->i_fragtree_mutex);
 
