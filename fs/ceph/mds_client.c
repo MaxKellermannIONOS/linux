@@ -5274,9 +5274,9 @@ encode_again:
 			num_flock_locks = 0;
 		}
 		if (num_fcntl_locks + num_flock_locks > 0) {
-			flocks = kmalloc_array(num_fcntl_locks + num_flock_locks,
-					       sizeof(struct ceph_filelock),
-					       GFP_NOFS);
+			flocks = kvmalloc_array(num_fcntl_locks + num_flock_locks,
+						sizeof(struct ceph_filelock),
+						GFP_NOFS);
 			if (!flocks) {
 				err = -ENOMEM;
 				goto out_err;
@@ -5285,14 +5285,14 @@ encode_again:
 							  num_fcntl_locks,
 							  num_flock_locks);
 			if (err) {
-				kfree(flocks);
+				kvfree(flocks);
 				flocks = NULL;
 				if (err == -ENOSPC)
 					goto encode_again;
 				goto out_err;
 			}
 		} else {
-			kfree(flocks);
+			kvfree(flocks);
 			flocks = NULL;
 		}
 
@@ -5340,7 +5340,7 @@ encode_again:
 		if (struct_v >= 2)
 			ceph_pagelist_encode_64(pagelist, snap_follows);
 out_freeflocks:
-		kfree(flocks);
+		kvfree(flocks);
 	} else {
 		err = ceph_pagelist_reserve(pagelist,
 					    sizeof(u64) + sizeof(u32) +
