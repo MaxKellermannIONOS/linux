@@ -2637,7 +2637,8 @@ int nfs_symlink(struct mnt_idmap *idmap, struct inode *dir,
 	dfprintk(VFS, "NFS: symlink(%s/%lu, %pd, %s)\n", dir->i_sb->s_id,
 		dir->i_ino, dentry, symname);
 
-	if (pathlen > PAGE_SIZE)
+	/* the page cache copy must be NUL-terminated */
+	if (pathlen >= PAGE_SIZE)
 		return -ENAMETOOLONG;
 
 	attr.ia_mode = S_IFLNK | S_IRWXUGO;
@@ -2649,8 +2650,7 @@ int nfs_symlink(struct mnt_idmap *idmap, struct inode *dir,
 
 	kaddr = folio_address(folio);
 	memcpy(kaddr, symname, pathlen);
-	if (pathlen < PAGE_SIZE)
-		memset(kaddr + pathlen, 0, PAGE_SIZE - pathlen);
+	memset(kaddr + pathlen, 0, PAGE_SIZE - pathlen);
 
 	trace_nfs_symlink_enter(dir, dentry);
 	error = NFS_PROTO(dir)->symlink(dir, dentry, folio, pathlen, &attr);
