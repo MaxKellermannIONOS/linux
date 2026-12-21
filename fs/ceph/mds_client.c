@@ -4149,15 +4149,7 @@ int ceph_mdsc_wait_request(struct ceph_mds_client *mdsc,
 	}
 
 	if (got_result) {
-		err = le32_to_cpu(req->r_reply_info.head->result);
-		if (err > 0 || err < -MAX_ERRNO) {
-			/*
-			 * The result is server-controlled.  Values outside
-			 * the errno range are turned into bogus pointers by
-			 * the ERR_PTR() users among the callers.
-			 */
-			err = -EIO;
-		}
+		err = ceph_mdsc_reply_result(req);
 	} else if (!aborted) {
 		err = req->r_err;
 	}
