@@ -3799,8 +3799,6 @@ static void handle_reply(struct ceph_osd *osd, struct ceph_msg *msg)
 			     req->r_attempts - 1);
 			goto out_unlock_session;
 		}
-	} else {
-		WARN_ON(1); /* MOSDOpReply v4 is assumed */
 	}
 
 	if (!ceph_oloc_empty(&m.redirect.oloc)) {
@@ -3834,7 +3832,6 @@ static void handle_reply(struct ceph_osd *osd, struct ceph_msg *msg)
 		 */
 		req->r_t.pgid.pool = 0;
 		req->r_t.pgid.seed = 0;
-		WARN_ON(!req->r_t.used_replica);
 		req->r_flags &= ~(CEPH_OSD_FLAG_BALANCE_READS |
 				  CEPH_OSD_FLAG_LOCALIZE_READS);
 		req->r_tid = 0;
@@ -3862,11 +3859,6 @@ static void handle_reply(struct ceph_osd *osd, struct ceph_msg *msg)
 	dout("%s req %p tid %llu result %d data_len %u\n", __func__,
 	     req, req->r_tid, m.result, data_len);
 
-	/*
-	 * Since we only ever request ONDISK, we should only ever get
-	 * one (type of) reply back.
-	 */
-	WARN_ON(!(m.flags & CEPH_OSD_FLAG_ONDISK));
 	req->r_version = m.user_version;
 	req->r_result = m.result ?: data_len;
 	finish_request(req);
