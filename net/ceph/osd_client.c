@@ -3770,7 +3770,6 @@ static void handle_reply(struct ceph_osd *osd, struct ceph_msg *msg)
 		dout("%s osd%d unknown\n", __func__, osd->o_osd);
 		goto out_unlock_osdc;
 	}
-	WARN_ON(osd->o_osd != le64_to_cpu(msg->hdr.src.num));
 
 	mutex_lock(&osd->lock);
 	req = lookup_request(&osd->o_requests, tid);
@@ -4535,7 +4534,12 @@ static void handle_backoff(struct ceph_osd *osd, struct ceph_msg *msg)
 		up_read(&osdc->lock);
 		return;
 	}
-	WARN_ON(osd->o_osd != le64_to_cpu(msg->hdr.src.num));
+	if (osd->o_osd != le64_to_cpu(msg->hdr.src.num)) {
+		pr_warn_ratelimited("osd%d backoff from osd%llu, ignoring\n",
+				    osd->o_osd, le64_to_cpu(msg->hdr.src.num));
+		up_read(&osdc->lock);
+		return;
+	}
 
 	mutex_lock(&osd->lock);
 	ret = decode_MOSDBackoff(msg, &m);
@@ -5446,7 +5450,12 @@ static struct ceph_msg *get_reply(struct ceph_connection *con,
 		*skip = 1;
 		goto out_unlock_osdc;
 	}
-	WARN_ON(osd->o_osd != le64_to_cpu(hdr->src.num));
+	if (osd->o_osd != le64_to_cpu(hdr->src.num)) {
+		pr_warn_ratelimited("osd%d reply from osd%llu, skipping\n",
+				    osd->o_osd, le64_to_cpu(hdr->src.num));
+		*skip = 1;
+		goto out_unlock_osdc;
+	}
 
 	mutex_lock(&osd->lock);
 	req = lookup_request(&osd->o_requests, tid);
