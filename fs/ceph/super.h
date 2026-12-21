@@ -385,7 +385,9 @@ struct ceph_dentry_info {
 
 	/**
 	 * Hook for `ceph_fs_client.async_unlink_conflict`, protected
-	 * by `ceph_fs_client.async_unlink_conflict_lock`.
+	 * by `ceph_fs_client.async_unlink_conflict_lock`.  Readers
+	 * walk it under RCU, therefore this object is freed with
+	 * kfree_rcu().
 	 */
 	struct hlist_node hnode;
 
@@ -393,6 +395,8 @@ struct ceph_dentry_info {
 	 * Bit mask of CEPH_DENTRY_*
 	 */
 	unsigned long flags;
+
+	struct rcu_head rcu;
 
 	/**
 	 * Snapshot of the parent directory's

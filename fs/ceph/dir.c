@@ -2138,7 +2138,7 @@ static void ceph_d_release(struct dentry *dentry)
 	spin_unlock(&dentry->d_lock);
 
 	ceph_put_mds_session(di->lease_session);
-	kmem_cache_free(ceph_dentry_cachep, di);
+	kfree_rcu(di, rcu);
 }
 
 /*
