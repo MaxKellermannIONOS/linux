@@ -95,13 +95,30 @@ int ceph_set_acl(struct mnt_idmap *idmap, struct dentry *dentry,
 	char *value = NULL;
 	struct iattr newattrs;
 	struct inode *inode = d_inode(dentry);
-	struct timespec64 old_ctime = inode_get_ctime(inode);
-	umode_t new_mode = inode->i_mode, old_mode = inode->i_mode;
+	struct timespec64 old_ctime;
+	umode_t new_mode, old_mode;
+	kuid_t old_uid = inode->i_uid;
+	kgid_t old_gid = inode->i_gid;
 
 	if (ceph_in_snap(inode)) {
 		ret = -EROFS;
 		goto out;
 	}
+
+	ret = ceph_do_getattr(inode, CEPH_CAP_AUTH_SHARED, false);
+	if (ret)
+		goto out;
+
+	/* set_posix_acl() may have checked a stale owner */
+	if ((!uid_eq(old_uid, inode->i_uid) ||
+	     !gid_eq(old_gid, inode->i_gid)) &&
+	    !inode_owner_or_capable(idmap, inode)) {
+		ret = -EPERM;
+		goto out;
+	}
+
+	old_ctime = inode_get_ctime(inode);
+	new_mode = old_mode = inode->i_mode;
 
 	switch (type) {
 	case ACL_TYPE_ACCESS:
