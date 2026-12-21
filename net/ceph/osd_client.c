@@ -4024,6 +4024,13 @@ static int handle_one_map(struct ceph_osd_client *osdc,
 		return PTR_ERR(newmap);
 
 	if (newmap != osdc->osdmap) {
+		if (newmap->epoch <= osdc->osdmap->epoch) {
+			pr_err("full osdmap epoch %u not newer than %u\n",
+			       newmap->epoch, osdc->osdmap->epoch);
+			ceph_osdmap_destroy(newmap);
+			return -EINVAL;
+		}
+
 		/*
 		 * Preserve ->was_full before destroying the old map.
 		 * For pools that weren't in the old map, ->was_full
