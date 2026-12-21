@@ -1370,9 +1370,6 @@ static void ceph_aio_complete(struct inode *inode,
 	struct ceph_inode_info *ci = ceph_inode(inode);
 	int ret;
 
-	if (!atomic_dec_and_test(&aio_req->pending_reqs))
-		return;
-
 	if (aio_req->iocb->ki_flags & IOCB_DIRECT)
 		inode_dio_end(inode);
 
@@ -1487,7 +1484,8 @@ static void ceph_aio_complete_req(struct ceph_osd_request *req)
 	if (rc < 0)
 		cmpxchg(&aio_req->error, 0, rc);
 
-	ceph_aio_complete(inode, aio_req);
+	if (atomic_dec_and_test(&aio_req->pending_reqs))
+		ceph_aio_complete(inode, aio_req);
 	return;
 }
 
