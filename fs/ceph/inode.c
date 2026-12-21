@@ -3242,8 +3242,10 @@ int ceph_setattr(struct mnt_idmap *idmap, struct dentry *dentry,
 
 	err = __ceph_setattr(idmap, inode, attr, NULL);
 
-	if (err >= 0 && (attr->ia_valid & ATTR_MODE))
+	if (err >= 0 && (attr->ia_valid & ATTR_MODE)) {
+		ceph_forget_stale_acls(inode);
 		err = posix_acl_chmod(idmap, dentry, attr->ia_mode);
+	}
 
 	return err;
 }
@@ -3415,10 +3417,11 @@ int ceph_permission(struct mnt_idmap *idmap, struct inode *inode,
 		return -ECHILD;
 
 	err = ceph_do_getattr(inode, CEPH_CAP_AUTH_SHARED, false);
+	if (err)
+		return err;
 
-	if (!err)
-		err = generic_permission(idmap, inode, mask);
-	return err;
+	ceph_forget_stale_acls(inode);
+	return generic_permission(idmap, inode, mask);
 }
 
 /* Craft a mask of needed caps given a set of requested statx attrs. */

@@ -30,6 +30,20 @@ static inline void ceph_set_cached_acl(struct inode *inode,
 	spin_unlock(&ci->i_ceph_lock);
 }
 
+/*
+ * The VFS uses cached ACLs without asking us; they may be stale
+ * unless we hold Xs.
+ */
+void ceph_forget_stale_acls(struct inode *inode)
+{
+	struct ceph_inode_info *ci = ceph_inode(inode);
+
+	spin_lock(&ci->i_ceph_lock);
+	if (!__ceph_caps_issued_mask_metric(ci, CEPH_CAP_XATTR_SHARED, true))
+		forget_all_cached_acls(inode);
+	spin_unlock(&ci->i_ceph_lock);
+}
+
 struct posix_acl *ceph_get_acl(struct inode *inode, int type, bool rcu)
 {
 	struct ceph_client *cl = ceph_inode_to_client(inode);
