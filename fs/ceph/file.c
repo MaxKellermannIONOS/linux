@@ -2981,6 +2981,7 @@ static int is_file_size_ok(struct inode *src_inode, struct inode *dst_inode,
 
 static struct ceph_osd_request *
 ceph_alloc_copyfrom_request(struct ceph_osd_client *osdc,
+			    struct ceph_snap_context *snapc,
 			    u64 src_snapid,
 			    struct ceph_object_id *src_oid,
 			    struct ceph_object_locator *src_oloc,
@@ -2997,7 +2998,7 @@ ceph_alloc_copyfrom_request(struct ceph_osd_client *osdc,
 		CEPH_OSD_OP_FLAG_FADVISE_SEQUENTIAL |
 		CEPH_OSD_OP_FLAG_FADVISE_DONTNEED;
 
-	req = ceph_osdc_alloc_request(osdc, NULL, 1, false, GFP_KERNEL);
+	req = ceph_osdc_alloc_request(osdc, snapc, 1, false, GFP_KERNEL);
 	if (!req)
 		return ERR_PTR(-ENOMEM);
 
@@ -3036,6 +3037,7 @@ static ssize_t ceph_do_objects_copy(struct ceph_inode_info *src_ci, u64 *src_off
 	struct ceph_object_id src_oid, dst_oid;
 	struct ceph_osd_client *osdc;
 	struct ceph_osd_request *req;
+	struct ceph_snap_context *snapc;
 	ssize_t bytes = 0;
 	u64 src_objnum, src_objoff, dst_objnum, dst_objoff;
 	u32 src_objlen, dst_objlen;
@@ -3048,6 +3050,19 @@ static ssize_t ceph_do_objects_copy(struct ceph_inode_info *src_ci, u64 *src_off
 	dst_oloc.pool = dst_ci->i_layout.pool_id;
 	dst_oloc.pool_ns = ceph_try_get_string(dst_ci->i_layout.pool_ns);
 	osdc = &fsc->client->osdc;
+
+	spin_lock(&dst_ci->i_ceph_lock);
+	if (__ceph_have_pending_cap_snap(dst_ci)) {
+		struct ceph_cap_snap *capsnap =
+				list_last_entry(&dst_ci->i_cap_snaps,
+						struct ceph_cap_snap,
+						ci_item);
+		snapc = ceph_get_snap_context(capsnap->context);
+	} else {
+		BUG_ON(!dst_ci->i_head_snapc);
+		snapc = ceph_get_snap_context(dst_ci->i_head_snapc);
+	}
+	spin_unlock(&dst_ci->i_ceph_lock);
 
 	while (len >= object_size) {
 		ceph_calc_file_object_mapping(&src_ci->i_layout, *src_off,
@@ -3063,7 +3078,8 @@ static ssize_t ceph_do_objects_copy(struct ceph_inode_info *src_ci, u64 *src_off
 		ceph_oid_printf(&dst_oid, "%llx.%08llx",
 				ceph_ino(&dst_ci->netfs.inode), dst_objnum);
 		/* Do an object remote copy */
-		req = ceph_alloc_copyfrom_request(osdc, ceph_snap(&src_ci->netfs.inode),
+		req = ceph_alloc_copyfrom_request(osdc, snapc,
+						  ceph_snap(&src_ci->netfs.inode),
 						  &src_oid, &src_oloc,
 						  &dst_oid, &dst_oloc,
 						  dst_ci->i_truncate_seq,
@@ -3097,6 +3113,7 @@ static ssize_t ceph_do_objects_copy(struct ceph_inode_info *src_ci, u64 *src_off
 	}
 
 out:
+	ceph_put_snap_context(snapc);
 	ceph_oloc_destroy(&src_oloc);
 	ceph_oloc_destroy(&dst_oloc);
 	return bytes;
