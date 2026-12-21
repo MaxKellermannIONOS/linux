@@ -266,6 +266,8 @@ struct ceph_mdsmap *ceph_mdsmap_decode(struct ceph_mds_client *mdsc, void **p,
 		info->addr = addr;
 		info->laggy = laggy;
 		info->num_export_targets = num_export_targets;
+		/* a standby-replay daemon shares the rank of its active */
+		kfree(info->export_targets);
 		if (num_export_targets) {
 			info->export_targets = kcalloc(num_export_targets,
 						       sizeof(u32), GFP_NOFS);
