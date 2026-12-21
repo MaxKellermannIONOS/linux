@@ -2103,11 +2103,11 @@ static void ceph_restore_sigs(sigset_t *oldset)
  */
 static vm_fault_t ceph_filemap_fault(struct vm_fault *vmf)
 {
-	struct vm_area_struct *vma = vmf->vma;
-	struct inode *inode = file_inode(vma->vm_file);
+	struct file *file = vmf->vma->vm_file;
+	struct inode *inode = file_inode(file);
 	struct ceph_inode_info *ci = ceph_inode(inode);
 	struct ceph_client *cl = ceph_inode_to_client(inode);
-	struct ceph_file_info *fi = vma->vm_file->private_data;
+	struct ceph_file_info *fi = file->private_data;
 	loff_t off = (loff_t)vmf->pgoff << PAGE_SHIFT;
 	int want, got, err;
 	sigset_t oldset;
@@ -2115,6 +2115,12 @@ static vm_fault_t ceph_filemap_fault(struct vm_fault *vmf)
 
 	if (ceph_inode_is_shutdown(inode))
 		return ret;
+
+	/*
+	 * filemap_fault() may drop the mmap lock, after which the VMA
+	 * and its file reference may go away
+	 */
+	get_file(file);
 
 	ceph_block_sigs(&oldset);
 
@@ -2126,7 +2132,7 @@ static vm_fault_t ceph_filemap_fault(struct vm_fault *vmf)
 		want = CEPH_CAP_FILE_CACHE;
 
 	got = 0;
-	err = ceph_get_caps(vma->vm_file, CEPH_CAP_FILE_RD, want, -1, &got);
+	err = ceph_get_caps(file, CEPH_CAP_FILE_RD, want, -1, &got);
 	if (err < 0)
 		goto out_restore;
 
@@ -2189,6 +2195,7 @@ out_restore:
 	if (err < 0)
 		ret = vmf_error(err);
 
+	fput(file);
 	return ret;
 }
 
