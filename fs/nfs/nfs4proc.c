@@ -2775,10 +2775,19 @@ static int nfs4_opendata_access(const struct cred *cred,
 	} else if ((fmode & FMODE_READ) && !opendata->file_created)
 		mask = NFS4_ACCESS_READ;
 
+	/*
+	 * The VFS truncates after open, but nfs_permission() skipped the
+	 * MAY_WRITE check and the server checks only the open mode.
+	 */
+	if ((opendata->o_arg.open_flags & O_TRUNC) &&
+	    !(fmode & FMODE_WRITE) && !opendata->file_created)
+		mask |= NFS4_ACCESS_MODIFY;
+
 	nfs_access_set_mask(&cache, opendata->o_res.access_result);
 	nfs_access_add_cache(state->inode, &cache, cred);
 
-	flags = NFS4_ACCESS_READ | NFS4_ACCESS_EXECUTE | NFS4_ACCESS_LOOKUP;
+	flags = NFS4_ACCESS_READ | NFS4_ACCESS_EXECUTE | NFS4_ACCESS_LOOKUP |
+		NFS4_ACCESS_MODIFY;
 	if ((mask & ~cache.mask & flags) == 0)
 		return 0;
 
