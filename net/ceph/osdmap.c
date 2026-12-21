@@ -3091,7 +3091,7 @@ static int get_immediate_parent(struct crush_map *c, int id,
 				continue;
 
 			type_cn = lookup_crush_name(&c->type_names, b->type);
-			if (WARN_ON_ONCE(!type_cn))
+			if (!type_cn)
 				continue;
 
 			*parent_type_id = b->type;
