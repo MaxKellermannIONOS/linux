@@ -163,8 +163,8 @@ void netfs_pgpriv2_end_copy_to_cache(struct netfs_io_request *rreq)
 	if (list_empty_careful(&creq->io_streams[1].subrequests))
 		netfs_wake_collector(creq);
 
+	rreq->copy_to_cache = NULL;
 	netfs_put_request(creq, netfs_rreq_trace_put_return);
-	creq->copy_to_cache = NULL;
 }
 
 /*
