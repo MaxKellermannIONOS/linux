@@ -943,6 +943,8 @@ void nfs_setattr_update_inode(struct inode *inode, struct iattr *attr,
 	}
 	if (fattr->valid)
 		nfs_update_inode(inode, fattr);
+	if (attr->ia_valid & ATTR_SIZE)
+		nfs_fscache_invalidate(inode, 0);
 	spin_unlock(&inode->i_lock);
 }
 EXPORT_SYMBOL_GPL(nfs_setattr_update_inode);
