@@ -363,11 +363,14 @@ struct inode *ceph_get_inode(struct super_block *sb, struct ceph_vino vino,
 
 static void ceph_snapdir_copy_perms(struct inode *inode, struct inode *parent)
 {
+	struct ceph_inode_info *pci = ceph_inode(parent);
 	struct ceph_mount_options *const fsopt = ceph_inode_to_fs_client(parent)->mount_options;
 
+	spin_lock(&pci->i_ceph_lock);
 	inode->i_mode = fsopt->snapdir_mode == (umode_t)-1 ? parent->i_mode : (fsopt->snapdir_mode | S_IFDIR);
 	inode->i_uid = uid_eq(fsopt->snapdir_uid, INVALID_UID) ? parent->i_uid : fsopt->snapdir_uid;
 	inode->i_gid = gid_eq(fsopt->snapdir_gid, INVALID_GID) ? parent->i_gid : fsopt->snapdir_gid;
+	spin_unlock(&pci->i_ceph_lock);
 }
 
 /*
@@ -3290,9 +3293,25 @@ int __ceph_do_getattr(struct inode *inode, struct page *locked_page,
 	int err;
 
 	if (ceph_snap(inode) == CEPH_SNAPDIR) {
+		struct inode *parent;
+
 		doutc(cl, "inode %p %llx.%llx SNAPDIR\n", inode,
 		      ceph_vinop(inode));
-		return 0;
+		if (!(mask & CEPH_CAP_AUTH_SHARED))
+			return 0;
+
+		/* the snapdir inherits mode/uid/gid from its parent */
+		parent = ceph_lookup_inode(inode->i_sb, ceph_ino(inode));
+		if (IS_ERR(parent))
+			return PTR_ERR(parent);
+		err = ceph_do_getattr(parent, CEPH_CAP_AUTH_SHARED, force);
+		/* the copy must not change the file type */
+		if (!err && (!S_ISDIR(inode->i_mode) || !S_ISDIR(parent->i_mode)))
+			err = -ENOTDIR;
+		if (!err)
+			ceph_snapdir_copy_perms(inode, parent);
+		iput(parent);
+		return err;
 	}
 
 	doutc(cl, "inode %p %llx.%llx mask %s mode 0%o\n", inode,
