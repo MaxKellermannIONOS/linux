@@ -93,10 +93,15 @@ static void netfs_retry_read_subrequests(struct netfs_io_request *rreq)
 		       rreq->debug_id, from->debug_index,
 		       from->start, from->transferred, from->len);
 
-		if (test_bit(NETFS_SREQ_FAILED, &from->flags) ||
-		    !test_bit(NETFS_SREQ_NEED_RETRY, &from->flags)) {
+		if (test_bit(NETFS_SREQ_FAILED, &from->flags)) {
 			subreq = from;
 			goto abandon;
+		}
+
+		/* Skip a subrequest that completed successfully. */
+		if (!test_bit(NETFS_SREQ_NEED_RETRY, &from->flags)) {
+			next = smp_load_acquire(&next->next);
+			continue;
 		}
 
 		for (;;) {
