@@ -1042,8 +1042,9 @@ retry:
 	}
 	if (err)
 		goto out_req;
-	if (dn || d_really_is_negative(dentry) || d_is_symlink(dentry)) {
-		/* make vfs retry on splice, ENOENT, or symlink */
+	if (dn || d_really_is_negative(dentry) || d_is_symlink(dentry) ||
+	    d_is_special(dentry)) {
+		/* make vfs retry on splice, ENOENT, symlink or special file */
 		doutc(cl, "finish_no_open on dn %p\n", dn);
 		err = finish_no_open(file, dn);
 	} else {
