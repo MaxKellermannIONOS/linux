@@ -1499,8 +1499,10 @@ retry:
 	} else {
 		set_bit(CEPH_MDS_R_PARENT_LOCKED, &req->r_req_flags);
 		err = ceph_mdsc_do_request(mdsc, dir, req);
-		if (!err && !req->r_reply_info.head->is_dentry)
+		if (!err && !req->r_reply_info.head->is_dentry) {
+			ceph_dir_clear_ordered(dir);
 			d_delete(dentry);
+		}
 	}
 
 	ceph_mdsc_put_request(req);
