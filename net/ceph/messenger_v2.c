@@ -2768,7 +2768,10 @@ static int process_session_retry(struct ceph_connection *con,
 	ceph_decode_64_safe(&p, end, connect_seq, bad);
 
 	dout("%s con %p connect_seq %llu\n", __func__, con, connect_seq);
-	WARN_ON(connect_seq <= con->v2.connect_seq);
+	if (connect_seq <= con->v2.connect_seq) {
+		con->error_msg = "protocol error, bad session_retry connect_seq";
+		return -EINVAL;
+	}
 	con->v2.connect_seq = connect_seq + 1;
 
 	free_conn_bufs(con);
@@ -2803,7 +2806,10 @@ static int process_session_retry_global(struct ceph_connection *con,
 	ceph_decode_64_safe(&p, end, global_seq, bad);
 
 	dout("%s con %p global_seq %llu\n", __func__, con, global_seq);
-	WARN_ON(global_seq <= con->v2.global_seq);
+	if (global_seq <= con->v2.global_seq) {
+		con->error_msg = "protocol error, bad session_retry_global global_seq";
+		return -EINVAL;
+	}
 	con->v2.global_seq = ceph_get_global_seq(con->msgr, global_seq);
 
 	free_conn_bufs(con);
