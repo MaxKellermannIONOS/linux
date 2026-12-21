@@ -258,6 +258,14 @@ reassess:
 		if (notes & BUFFERED) {
 			size_t fsize = PAGE_SIZE << rreq->front_folio_order;
 
+			/* Unless an in-flight subrequest reported progress,
+			 * its io_iter may still point to folio_queue segments
+			 * which would be freed when unlocking its folios.
+			 */
+			if ((notes & HIT_PENDING) &&
+			    !test_bit(NETFS_SREQ_MADE_PROGRESS, &front->flags))
+				transferred = 0;
+
 			/* Clear the tail of a short read. */
 			if (!(notes & HIT_PENDING) &&
 			    front->error == 0 &&
