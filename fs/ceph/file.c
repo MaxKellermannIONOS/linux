@@ -3236,6 +3236,12 @@ static ssize_t __ceph_copy_file_range(struct file *src_file, loff_t src_off,
 		goto out;
 	}
 
+	inode_lock(dst_inode);
+	ret = file_remove_privs(dst_file);
+	inode_unlock(dst_inode);
+	if (ret < 0)
+		goto out;
+
 	/*
 	 * We need FILE_WR caps for dst_ci and FILE_RD for src_ci as other
 	 * clients may have dirty data in their caches.  And OSDs know nothing
