@@ -95,7 +95,6 @@ int ceph_set_acl(struct mnt_idmap *idmap, struct dentry *dentry,
 	char *value = NULL;
 	struct iattr newattrs;
 	struct inode *inode = d_inode(dentry);
-	struct timespec64 old_ctime;
 	umode_t new_mode, old_mode;
 	kuid_t old_uid = inode->i_uid;
 	kgid_t old_gid = inode->i_gid;
@@ -117,7 +116,6 @@ int ceph_set_acl(struct mnt_idmap *idmap, struct dentry *dentry,
 		goto out;
 	}
 
-	old_ctime = inode_get_ctime(inode);
 	new_mode = old_mode = inode->i_mode;
 
 	switch (type) {
@@ -155,27 +153,32 @@ int ceph_set_acl(struct mnt_idmap *idmap, struct dentry *dentry,
 			goto out_free;
 	}
 
-	if (new_mode != old_mode) {
+	/*
+	 * Narrow the mode before changing the ACL and widen it only
+	 * afterwards, so that no intermediate state grants more than
+	 * both the old and the new one.  If changing the ACL fails, keep
+	 * the narrow mode, as the MDS may have applied the ACL anyway.
+	 */
+	newattrs.ia_valid = ATTR_MODE | ATTR_CTIME;
+	if ((old_mode & new_mode) != old_mode) {
 		newattrs.ia_ctime = current_time(inode);
-		newattrs.ia_mode = new_mode;
-		newattrs.ia_valid = ATTR_MODE | ATTR_CTIME;
+		newattrs.ia_mode = old_mode & new_mode;
 		ret = __ceph_setattr(idmap, inode, &newattrs, NULL);
 		if (ret)
 			goto out_free;
 	}
 
 	ret = __ceph_setxattr(inode, name, value, size, 0);
-	if (ret) {
-		if (new_mode != old_mode) {
-			newattrs.ia_ctime = old_ctime;
-			newattrs.ia_mode = old_mode;
-			newattrs.ia_valid = ATTR_MODE | ATTR_CTIME;
-			__ceph_setattr(idmap, inode, &newattrs, NULL);
-		}
+	if (ret)
 		goto out_free;
-	}
 
 	ceph_set_cached_acl(inode, type, acl);
+
+	if (new_mode & ~old_mode) {
+		newattrs.ia_ctime = current_time(inode);
+		newattrs.ia_mode = new_mode;
+		ret = __ceph_setattr(idmap, inode, &newattrs, NULL);
+	}
 
 out_free:
 	kfree(value);
