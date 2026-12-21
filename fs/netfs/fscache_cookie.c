@@ -871,6 +871,12 @@ static void fscache_cookie_lru_do_one(struct fscache_cookie *cookie)
 	if (cookie->state != FSCACHE_COOKIE_STATE_ACTIVE ||
 	    time_before(jiffies, cookie->unused_at + fscache_lru_cookie_timeout) ||
 	    atomic_read(&cookie->n_active) > 0) {
+		/* Still unused, but busy: check again later */
+		if (atomic_read(&cookie->n_active) == 0 &&
+		    (cookie->state == FSCACHE_COOKIE_STATE_LOOKING_UP ||
+		     cookie->state == FSCACHE_COOKIE_STATE_CREATING ||
+		     cookie->state == FSCACHE_COOKIE_STATE_INVALIDATING))
+			fscache_unuse_cookie_locked(cookie);
 		spin_unlock(&cookie->lock);
 		fscache_stat(&fscache_n_cookies_lru_removed);
 	} else {
