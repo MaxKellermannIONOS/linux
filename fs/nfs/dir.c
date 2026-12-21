@@ -1069,12 +1069,38 @@ static int find_and_lock_cache_page(struct nfs_readdir_descriptor *desc)
 /* Search for desc->dir_cookie from the beginning of the page cache */
 static int readdir_search_pagecache(struct nfs_readdir_descriptor *desc)
 {
+	unsigned int steps = 0, power = 1;
+	u64 loop_cookie = desc->last_cookie;
+	pgoff_t folio_index;
 	int res;
 
-	do {
+	for (;;) {
+		folio_index = desc->folio_index;
 		res = find_and_lock_cache_page(desc);
-	} while (res == -EAGAIN);
-	return res;
+		if (res != -EAGAIN)
+			return res;
+		cond_resched();
+
+		if (desc->folio_index != folio_index + 1) {
+			/* the folio was refilled or the search was rewound */
+			loop_cookie = desc->last_cookie;
+			steps = 0;
+			power = 1;
+			continue;
+		}
+
+		/* Brent's cycle detection on the chain of full folios */
+		if (desc->last_cookie == loop_cookie) {
+			pr_notice_ratelimited("NFS: directory %pD2 contains a readdir loop. Please contact your server vendor.\n",
+					      desc->file);
+			return -ELOOP;
+		}
+		if (++steps == power) {
+			loop_cookie = desc->last_cookie;
+			power <<= 1;
+			steps = 0;
+		}
+	}
 }
 
 #define NFS_READDIR_CACHE_MISS_THRESHOLD (16UL)
