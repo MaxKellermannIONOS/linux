@@ -3209,6 +3209,14 @@ int ceph_setattr(struct mnt_idmap *idmap, struct dentry *dentry,
 	if (err)
 		return err;
 
+	/* setattr_prepare() checks against the owner and mode */
+	if (attr->ia_valid & (ATTR_UID | ATTR_GID | ATTR_MODE | ATTR_ATIME_SET |
+			      ATTR_MTIME_SET | ATTR_TIMES_SET)) {
+		err = ceph_do_getattr(inode, CEPH_CAP_AUTH_SHARED, false);
+		if (err)
+			return err;
+	}
+
 	err = setattr_prepare(idmap, dentry, attr);
 	if (err != 0)
 		return err;
