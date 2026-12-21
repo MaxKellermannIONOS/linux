@@ -1944,9 +1944,8 @@ retry_lookup:
 	if (rinfo->head->is_dentry &&
             !test_bit(CEPH_MDS_R_ABORTED, &req->r_req_flags) &&
 	    test_bit(CEPH_MDS_R_PARENT_LOCKED, &req->r_req_flags) &&
-	    (rinfo->head->is_target || strncmp(req->r_dentry->d_name.name,
-					       fsc->mount_options->snapdir_name,
-					       req->r_dentry->d_name.len))) {
+	    (rinfo->head->is_target || strcmp(req->r_dentry->d_name.name,
+					      fsc->mount_options->snapdir_name))) {
 		/*
 		 * lookup link rename   : null -> possibly existing inode
 		 * mknod symlink mkdir  : null -> new inode
