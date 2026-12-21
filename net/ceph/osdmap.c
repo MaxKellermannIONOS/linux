@@ -775,7 +775,7 @@ const char *ceph_pg_pool_name_by_id(struct ceph_osdmap *map, u64 id)
 	if (id == CEPH_NOPOOL)
 		return NULL;
 
-	if (WARN_ON_ONCE(id > (u64) INT_MAX))
+	if (id > (u64) INT_MAX)
 		return NULL;
 
 	pi = lookup_pg_pool(&map->pg_pools, id);
