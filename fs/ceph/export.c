@@ -531,10 +531,10 @@ static int __get_snap_name(struct dentry *parent, char *name,
 			}
 		}
 
-		if (rinfo->dir_end)
+		/* an empty page without the end flag cannot be continued */
+		if (rinfo->dir_end || !rinfo->dir_nr)
 			break;
 
-		BUG_ON(rinfo->dir_nr <= 0);
 		next_offset += rinfo->dir_nr;
 		/* as sent, before it was decrypted in place */
 		last_name = kstrndup(rinfo->dir_last_name,
