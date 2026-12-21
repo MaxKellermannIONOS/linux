@@ -2652,6 +2652,19 @@ static int process_server_ident(struct ceph_connection *con,
 		return -EINVAL;
 	}
 
+	if (required_features & ~client->supported_features) {
+		pr_err("RADOS feature set mismatch: server's required > my supported 0x%llx, missing 0x%llx\n",
+		       client->supported_features,
+		       required_features & ~client->supported_features);
+		con->error_msg = "missing required protocol features";
+		return -EINVAL;
+	}
+
+	if (!!(flags & CEPH_MSG_CONNECT_LOSSY) == !!cookie) {
+		con->error_msg = "protocol error, bad server cookie";
+		return -EINVAL;
+	}
+
 	/*
 	 * Both name->type and name->num are set in ceph_con_open() but
 	 * name->num may be bogus in the initial monmap.  name->type is
@@ -2661,15 +2674,10 @@ static int process_server_ident(struct ceph_connection *con,
 	con->peer_name.num = cpu_to_le64(global_id);
 	con->v2.peer_global_seq = global_seq;
 	con->peer_features = features;
-	WARN_ON(required_features & ~client->supported_features);
 	con->v2.server_cookie = cookie;
 
-	if (flags & CEPH_MSG_CONNECT_LOSSY) {
+	if (flags & CEPH_MSG_CONNECT_LOSSY)
 		ceph_con_flag_set(con, CEPH_CON_F_LOSSYTX);
-		WARN_ON(con->v2.server_cookie);
-	} else {
-		WARN_ON(!con->v2.server_cookie);
-	}
 
 	clear_in_sign_kvecs(con);
 	clear_out_sign_kvecs(con);
