@@ -243,10 +243,14 @@ void nfs_fscache_release_file(struct inode *inode, struct file *filp)
 
 int nfs_netfs_read_folio(struct file *file, struct folio *folio)
 {
+	int ret;
+
 	if (!netfs_inode(folio_inode(folio))->cache)
 		return -ENOBUFS;
 
-	return netfs_read_folio(file, folio);
+	ret = netfs_read_folio(file, folio);
+	/* the folio is unlocked; don't let the caller fall back */
+	return ret == -ENOBUFS ? -EIO : ret;
 }
 
 int nfs_netfs_readahead(struct readahead_control *ractl)
