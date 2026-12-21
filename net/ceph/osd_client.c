@@ -1694,14 +1694,15 @@ static enum calc_target_result calc_target(struct ceph_osd_client *osdc,
 		    acting.size > 1) {
 			int pos;
 
-			WARN_ON(!is_read || acting.osds[0] != acting.primary);
+			/* primary_temp may make any OSD the primary */
+			WARN_ON(!is_read);
 			if (t->flags & CEPH_OSD_FLAG_BALANCE_READS) {
 				pos = pick_random_replica(&acting);
 			} else {
 				pos = pick_closest_replica(osdc, &acting);
 			}
 			t->osd = acting.osds[pos];
-			t->used_replica = pos > 0;
+			t->used_replica = t->osd != acting.primary;
 		} else {
 			t->osd = acting.primary;
 			t->used_replica = false;
