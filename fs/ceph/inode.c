@@ -1944,8 +1944,12 @@ retry_lookup:
 	if (rinfo->head->is_dentry &&
             !test_bit(CEPH_MDS_R_ABORTED, &req->r_req_flags) &&
 	    test_bit(CEPH_MDS_R_PARENT_LOCKED, &req->r_req_flags) &&
-	    (rinfo->head->is_target || strcmp(req->r_dentry->d_name.name,
-					      fsc->mount_options->snapdir_name))) {
+	    /* ceph_handle_snapdir() links a failed lookup of the snapdir */
+	    (rinfo->head->is_target ||
+	     (req->r_op != CEPH_MDS_OP_LOOKUP && req->r_op != CEPH_MDS_OP_OPEN &&
+	      req->r_op != CEPH_MDS_OP_CREATE) ||
+	     strcmp(req->r_dentry->d_name.name,
+		    fsc->mount_options->snapdir_name))) {
 		/*
 		 * lookup link rename   : null -> possibly existing inode
 		 * mknod symlink mkdir  : null -> new inode
