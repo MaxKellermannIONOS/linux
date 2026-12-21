@@ -720,6 +720,10 @@ again_locked:
 		 * fscache_use_cookie().
 		 */
 
+		/* A failed lookup drops a pending invalidation */
+		if (test_and_clear_bit(FSCACHE_COOKIE_DO_INVALIDATE, &cookie->flags))
+			fscache_end_cookie_access(cookie, fscache_access_invalidate_cookie_end);
+
 		if (atomic_read(&cookie->n_accesses) == 0 &&
 		    test_bit(FSCACHE_COOKIE_DO_RELINQUISH, &cookie->flags)) {
 			__fscache_set_cookie_state(cookie,
