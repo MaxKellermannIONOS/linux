@@ -562,6 +562,7 @@ struct ceph_inode_info {
 	struct ceph_file_layout i_layout;
 #ifdef CONFIG_FS_ENCRYPTION
 	char *i_symlink;
+	u32 i_symlink_len;
 #endif
 
 	/* quotas */

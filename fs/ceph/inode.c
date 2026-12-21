@@ -74,10 +74,21 @@ static char *ceph_get_symlink(struct ceph_inode_info *ci)
 #endif
 }
 
-static void ceph_set_symlink(struct ceph_inode_info *ci, char *sym)
+/* i_size may be changed by the MDS; this is the real ciphertext length */
+static u32 ceph_get_symlink_len(struct ceph_inode_info *ci)
+{
+#ifdef CONFIG_FS_ENCRYPTION
+	return ci->i_symlink_len;
+#else
+	return 0;
+#endif
+}
+
+static void ceph_set_symlink(struct ceph_inode_info *ci, char *sym, u32 len)
 {
 #ifdef CONFIG_FS_ENCRYPTION
 	ci->i_symlink = sym;
+	ci->i_symlink_len = len;
 #else
 	ci->netfs.inode.i_link = sym;
 #endif
@@ -1472,7 +1483,7 @@ int ceph_fill_inode(struct inode *inode, struct page *locked_page,
 
 			spin_lock(&ci->i_ceph_lock);
 			if (!ceph_get_symlink(ci))
-				ceph_set_symlink(ci, sym);
+				ceph_set_symlink(ci, sym, symlen);
 			else
 				kfree(sym); /* lost a race */
 		}
@@ -2670,8 +2681,8 @@ static const char *ceph_encrypted_get_link(struct dentry *dentry,
 	if (!dentry)
 		return ERR_PTR(-ECHILD);
 
-	return fscrypt_get_symlink(inode, ceph_get_symlink(ci), i_size_read(inode),
-				   done);
+	return fscrypt_get_symlink(inode, ceph_get_symlink(ci),
+				   ceph_get_symlink_len(ci), done);
 }
 
 static int ceph_encrypted_symlink_getattr(struct mnt_idmap *idmap,
