@@ -3254,16 +3254,6 @@ static ssize_t __ceph_copy_file_range(struct file *src_file, loff_t src_off,
 	if (ret < 0)
 		goto out_caps;
 
-	/* Drop dst file cached pages */
-	ceph_fscache_invalidate(dst_inode, false);
-	ret = invalidate_inode_pages2_range(dst_inode->i_mapping,
-					    dst_off >> PAGE_SHIFT,
-					    (dst_off + len) >> PAGE_SHIFT);
-	if (ret < 0) {
-		doutc(cl, "Failed to invalidate inode pages (%zd)\n",
-			    ret);
-		ret = 0; /* XXX */
-	}
 	ceph_calc_file_object_mapping(&src_ci->i_layout, src_off,
 				      src_ci->i_layout.object_size,
 				      &src_objnum, &src_objoff, &src_objlen);
@@ -3318,6 +3308,17 @@ static ssize_t __ceph_copy_file_range(struct file *src_file, loff_t src_off,
 	doutc(cl, "Copied %zu bytes out of %zu\n", bytes, len);
 	len -= bytes;
 	ret += bytes;
+
+	/*
+	 * Drop dst file cached data after the copy; it may have been
+	 * refilled with old data by reads racing with the copy.
+	 */
+	ceph_fscache_invalidate(dst_inode, false);
+	err = invalidate_inode_pages2_range(dst_inode->i_mapping,
+					    (dst_off - bytes) >> PAGE_SHIFT,
+					    (dst_off - 1) >> PAGE_SHIFT);
+	if (err < 0)
+		doutc(cl, "Failed to invalidate inode pages (%d)\n", err);
 
 	file_update_time(dst_file);
 	inode_inc_iversion_raw(dst_inode);
