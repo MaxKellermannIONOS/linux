@@ -817,6 +817,7 @@ static int decode_pool(void **p, void *end, struct ceph_pg_pool_info *pi)
 {
 	u8 ev, cv;
 	unsigned len, num;
+	u32 pg_num, pgp_num;
 	void *pool_end;
 
 	ceph_decode_need(p, end, 2 + 4, bad);
@@ -839,8 +840,12 @@ static int decode_pool(void **p, void *end, struct ceph_pg_pool_info *pi)
 	pi->size = ceph_decode_8(p);
 	pi->crush_ruleset = ceph_decode_8(p);
 	pi->object_hash = ceph_decode_8(p);
-	pi->pg_num = ceph_decode_32(p);
-	pi->pgp_num = ceph_decode_32(p);
+	pg_num = ceph_decode_32(p);
+	pgp_num = ceph_decode_32(p);
+	if (!pg_num || !pgp_num)
+		goto bad;
+	pi->pg_num = pg_num;
+	pi->pgp_num = pgp_num;
 
 	/* lpg*, last_change, snap_seq, snap_epoch */
 	ceph_decode_skip_n(p, end, 8 + 4 + 8 + 4, bad);
