@@ -3425,10 +3425,27 @@ out:
 int ceph_permission(struct mnt_idmap *idmap, struct inode *inode,
 		    int mask)
 {
+	struct ceph_mount_options *fsopt;
 	int err;
 
 	if (mask & MAY_NOT_BLOCK)
 		return -ECHILD;
+
+	fsopt = ceph_inode_to_fs_client(inode)->mount_options;
+	if (ceph_snap(inode) == CEPH_SNAPDIR &&
+	    fsopt->snapdir_mode == (umode_t)-1 &&
+	    uid_eq(fsopt->snapdir_uid, INVALID_UID) &&
+	    gid_eq(fsopt->snapdir_gid, INVALID_GID)) {
+		struct inode *parent;
+
+		/* the parent's mode and ACL apply */
+		parent = ceph_lookup_inode(inode->i_sb, ceph_ino(inode));
+		if (IS_ERR(parent))
+			return PTR_ERR(parent);
+		err = ceph_permission(idmap, parent, mask);
+		iput(parent);
+		return err;
+	}
 
 	err = ceph_do_getattr(inode, CEPH_CAP_AUTH_SHARED, false);
 	if (err)
