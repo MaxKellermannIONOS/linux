@@ -1349,11 +1349,13 @@ struct ceph_aio_request {
 	bool write;
 	bool should_dirty;
 	int error;
+	spinlock_t lock;		/* protects osd_reqs after submission */
 	struct list_head osd_reqs;
 	unsigned num_reqs;
 	atomic_t pending_reqs;
 	struct timespec64 mtime;
 	struct ceph_cap_flush *prealloc_cf;
+	struct work_struct dirty_work;
 };
 
 struct ceph_aio_work {
@@ -1404,6 +1406,30 @@ static void ceph_aio_complete(struct inode *inode,
 
 	ceph_free_cap_flush(aio_req->prealloc_cf);
 	kfree(aio_req);
+}
+
+/*
+ * set_page_dirty_lock() may sleep on a folio lock, which must not
+ * happen in the OSD reply handler; dirty and release the pages of a
+ * direct read here.
+ */
+static void ceph_aio_dirty_work(struct work_struct *work)
+{
+	struct ceph_aio_request *aio_req =
+		container_of(work, struct ceph_aio_request, dirty_work);
+	struct ceph_osd_request *req, *next;
+
+	list_for_each_entry_safe(req, next, &aio_req->osd_reqs,
+				 r_private_item) {
+		struct ceph_osd_data *osd_data =
+			osd_req_op_extent_osd_data(req, 0);
+
+		put_bvecs(osd_data->bvec_pos.bvecs, osd_data->num_bvecs, true);
+		list_del_init(&req->r_private_item);
+		ceph_osdc_put_request(req);
+	}
+
+	ceph_aio_complete(file_inode(aio_req->iocb->ki_filp), aio_req);
 }
 
 static void ceph_aio_complete_req(struct ceph_osd_request *req)
@@ -1477,12 +1503,22 @@ static void ceph_aio_complete_req(struct ceph_osd_request *req)
 						 req->r_end_latency, len, rc);
 	}
 
-	put_bvecs(osd_data->bvec_pos.bvecs, osd_data->num_bvecs,
-		  aio_req->should_dirty);
-	ceph_osdc_put_request(req);
-
 	if (rc < 0)
 		cmpxchg(&aio_req->error, 0, rc);
+
+	if (aio_req->should_dirty) {
+		spin_lock(&aio_req->lock);
+		list_add_tail(&req->r_private_item, &aio_req->osd_reqs);
+		spin_unlock(&aio_req->lock);
+
+		if (atomic_dec_and_test(&aio_req->pending_reqs))
+			queue_work(ceph_inode_to_fs_client(inode)->inode_wq,
+				   &aio_req->dirty_work);
+		return;
+	}
+
+	put_bvecs(osd_data->bvec_pos.bvecs, osd_data->num_bvecs, false);
+	ceph_osdc_put_request(req);
 
 	if (atomic_dec_and_test(&aio_req->pending_reqs))
 		ceph_aio_complete(inode, aio_req);
@@ -1662,7 +1698,10 @@ ceph_direct_read_write(struct kiocb *iocb, struct iov_iter *iter,
 				aio_req->iocb = iocb;
 				aio_req->write = write;
 				aio_req->should_dirty = should_dirty;
+				spin_lock_init(&aio_req->lock);
 				INIT_LIST_HEAD(&aio_req->osd_reqs);
+				INIT_WORK(&aio_req->dirty_work,
+					  ceph_aio_dirty_work);
 				if (write) {
 					aio_req->mtime = mtime;
 					swap(aio_req->prealloc_cf, *pcf);
@@ -1754,7 +1793,7 @@ ceph_direct_read_write(struct kiocb *iocb, struct iov_iter *iter,
 		ceph_get_cap_refs(ci, write ? CEPH_CAP_FILE_WR :
 					      CEPH_CAP_FILE_RD);
 
-		list_splice(&aio_req->osd_reqs, &osd_reqs);
+		list_splice_init(&aio_req->osd_reqs, &osd_reqs);
 		inode_dio_begin(inode);
 		while (!list_empty(&osd_reqs)) {
 			req = list_first_entry(&osd_reqs,
