@@ -1855,8 +1855,6 @@ ceph_sync_write(struct kiocb *iocb, struct iov_iter *from, loff_t pos,
 	if (ret < 0)
 		return ret;
 
-	ceph_fscache_invalidate(inode, false);
-
 	while ((len = iov_iter_count(from)) > 0) {
 		size_t left;
 		int n;
@@ -2185,8 +2183,11 @@ ceph_sync_write(struct kiocb *iocb, struct iov_iter *from, loff_t pos,
 
 		/*
 		 * We successfully wrote to a range of the file. Declare
-		 * that region of the pagecache invalid.
+		 * that region of the fscache and pagecache invalid; the
+		 * fscache first, so the pagecache cannot be refilled
+		 * from data cached by reads racing with this write.
 		 */
+		ceph_fscache_invalidate(inode, false);
 		ret = invalidate_inode_pages2_range(
 				inode->i_mapping,
 				pos >> PAGE_SHIFT,
