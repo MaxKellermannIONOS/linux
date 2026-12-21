@@ -29,8 +29,11 @@ struct netfs_io_request *netfs_alloc_request(struct address_space *mapping,
 	gfp_t gfp = GFP_KERNEL;
 	int ret;
 
-	/* Writeback is part of memory reclaim and must not fail due to ENOMEM. */
-	if (origin == NETFS_WRITEBACK || origin == NETFS_WRITEBACK_SINGLE) {
+	/* Writeback is part of memory reclaim and must not fail due to ENOMEM;
+	 * neither must copying PG_private_2 folios to the cache.
+	 */
+	if (origin == NETFS_WRITEBACK || origin == NETFS_WRITEBACK_SINGLE ||
+	    origin == NETFS_PGPRIV2_COPY_TO_CACHE) {
 		gfp = GFP_NOFS; /* Allows use of mempools. */
 
 		rreq = mempool_alloc(mempool, gfp);
