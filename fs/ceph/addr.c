@@ -74,6 +74,14 @@ static inline struct ceph_snap_context *page_snap_context(struct page *page)
 	return NULL;
 }
 
+static void ceph_dec_dirty_folios(struct ceph_mds_client *mdsc)
+{
+	if (atomic64_dec_return(&mdsc->dirty_folios) <= 0) {
+		wake_up_all(&mdsc->flush_end_wq);
+		WARN_ON(atomic64_read(&mdsc->dirty_folios) < 0);
+	}
+}
+
 /*
  * Dirty a page.  Optimistically adjust accounting, on the assumption
  * that we won't race with invalidate.  If we do, readjust.
@@ -982,10 +990,7 @@ static void writepages_finish(struct ceph_osd_request *req)
 			/* still locked: drop a dropbehind folio after unlocking */
 			folio_end_writeback_no_dropbehind(page_folio(page));
 
-			if (atomic64_dec_return(&mdsc->dirty_folios) <= 0) {
-				wake_up_all(&mdsc->flush_end_wq);
-				WARN_ON(atomic64_read(&mdsc->dirty_folios) < 0);
-			}
+			ceph_dec_dirty_folios(mdsc);
 
 			doutc(cl, "unlocking %p\n", page);
 
