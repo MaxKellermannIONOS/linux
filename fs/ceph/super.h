@@ -392,6 +392,12 @@ struct ceph_dentry_info {
 	struct hlist_node hnode;
 
 	/**
+	 * RCU grace period state when #hnode was last unhashed; it
+	 * must not be hashed again before readers are done with it.
+	 */
+	unsigned long unhash_gp;
+
+	/**
 	 * Bit mask of CEPH_DENTRY_*
 	 */
 	unsigned long flags;

@@ -48,6 +48,7 @@ static int ceph_d_init(struct dentry *dentry)
 	di->dentry = dentry;
 	di->lease_session = NULL;
 	di->time = jiffies;
+	di->unhash_gp = get_completed_synchronize_rcu();
 	dentry->d_fsdata = di;
 	INIT_LIST_HEAD(&di->lease_list);
 
@@ -1290,13 +1291,12 @@ static void ceph_async_unlink_cb(struct ceph_mds_client *mdsc,
 
 	spin_lock(&fsc->async_unlink_conflict_lock);
 	hash_del_rcu(&di->hnode);
+	di->unhash_gp = get_state_synchronize_rcu();
 	spin_unlock(&fsc->async_unlink_conflict_lock);
 
 	spin_lock(&dentry->d_lock);
 	clear_and_wake_up_bit(CEPH_DENTRY_ASYNC_UNLINK_BIT, &di->flags);
 	spin_unlock(&dentry->d_lock);
-
-	synchronize_rcu();
 
 	if (result == -EJUKEBOX) {
 		/* never sent: ceph_unlink() resubmits it */
@@ -1450,6 +1450,9 @@ retry:
 		di->flags |= CEPH_DENTRY_ASYNC_UNLINK;
 		spin_unlock(&dentry->d_lock);
 
+		/* readers may still walk the hash chain it was removed from */
+		cond_synchronize_rcu(di->unhash_gp);
+
 		spin_lock(&fsc->async_unlink_conflict_lock);
 		hash_add_rcu(fsc->async_unlink_conflict, &di->hnode,
 			     dentry->d_name.hash);
@@ -1478,14 +1481,13 @@ retry:
 		} else {
 			spin_lock(&fsc->async_unlink_conflict_lock);
 			hash_del_rcu(&di->hnode);
+			di->unhash_gp = get_state_synchronize_rcu();
 			spin_unlock(&fsc->async_unlink_conflict_lock);
 
 			spin_lock(&dentry->d_lock);
 			clear_and_wake_up_bit(CEPH_DENTRY_ASYNC_UNLINK_BIT,
 					      &di->flags);
 			spin_unlock(&dentry->d_lock);
-
-			synchronize_rcu();
 
 			if (err == -EJUKEBOX) {
 				try_async = false;
