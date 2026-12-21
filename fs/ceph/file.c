@@ -2237,8 +2237,16 @@ again:
 			if (!retry_op &&
 			    (iocb->ki_flags & IOCB_DIRECT) &&
 			    !IS_ENCRYPTED(inode)) {
-				ret = ceph_direct_read_write(iocb, to,
+				struct iov_iter data = *to;
+
+				/*
+				 * The direct path may advance the iterator
+				 * past the bytes it returns.
+				 */
+				ret = ceph_direct_read_write(iocb, &data,
 							     NULL, NULL);
+				if (ret > 0)
+					iov_iter_advance(to, ret);
 				if (ret >= 0 && ret < len)
 					retry_op = CHECK_EOF;
 			} else {
