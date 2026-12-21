@@ -1359,30 +1359,37 @@ static int __decode_pools(void **p, void *end, struct ceph_osdmap *map,
 
 	ceph_decode_32_safe(p, end, n, e_inval);
 	while (n--) {
-		struct ceph_pg_pool_info *pi;
+		struct ceph_pg_pool_info *pi, tmp = {};
 		u64 pool;
 		int ret;
 
 		ceph_decode_64_safe(p, end, pool, e_inval);
 
+		/* decode into a copy, so a bad record leaves the map alone */
 		pi = lookup_pg_pool(&map->pg_pools, pool);
-		if (!incremental || !pi) {
-			pi = kzalloc(sizeof(*pi), GFP_NOFS);
-			if (!pi)
-				return -ENOMEM;
+		if (incremental && pi)
+			tmp = *pi;
 
-			RB_CLEAR_NODE(&pi->node);
-			pi->id = pool;
-
-			if (!__insert_pg_pool(&map->pg_pools, pi)) {
-				kfree(pi);
-				return -EEXIST;
-			}
-		}
-
-		ret = decode_pool(p, end, pi);
+		ret = decode_pool(p, end, &tmp);
 		if (ret)
 			return ret;
+
+		if (incremental && pi) {
+			*pi = tmp;
+			continue;
+		}
+
+		pi = kmemdup(&tmp, sizeof(tmp), GFP_NOFS);
+		if (!pi)
+			return -ENOMEM;
+
+		RB_CLEAR_NODE(&pi->node);
+		pi->id = pool;
+
+		if (!__insert_pg_pool(&map->pg_pools, pi)) {
+			kfree(pi);
+			return -EEXIST;
+		}
 	}
 
 	return 0;
