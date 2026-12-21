@@ -1477,6 +1477,7 @@ retry:
 				drop_nlink(inode);
 			spin_unlock(&ci->i_ceph_lock);
 
+			ceph_dir_clear_ordered(dir);
 			d_delete(dentry);
 		} else {
 			spin_lock(&fsc->async_unlink_conflict_lock);
