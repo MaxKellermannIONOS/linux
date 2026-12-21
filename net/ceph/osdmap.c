@@ -2859,7 +2859,8 @@ void ceph_pg_to_up_acting_osds(struct ceph_osdmap *osdmap,
 	if (!acting->size) {
 		memcpy(acting->osds, up->osds, up->size * sizeof(up->osds[0]));
 		acting->size = up->size;
-		if (acting->primary == -1)
+		/* no primary_temp primary for an empty acting set */
+		if (acting->primary == -1 || !acting->size)
 			acting->primary = up->primary;
 	}
 	WARN_ON(!osds_valid(up) || !osds_valid(acting));
