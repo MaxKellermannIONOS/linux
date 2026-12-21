@@ -2721,7 +2721,7 @@ static void map_check_cb(struct ceph_mon_generic_request *greq)
 	struct ceph_osd_request *req;
 	u64 tid = greq->private_data;
 
-	WARN_ON(greq->result || !greq->u.newest);
+	WARN_ON(greq->result);
 
 	down_write(&osdc->lock);
 	req = lookup_request_mc(&osdc->map_checks, tid);
@@ -3355,7 +3355,7 @@ static void linger_map_check_cb(struct ceph_mon_generic_request *greq)
 	struct ceph_osd_linger_request *lreq;
 	u64 linger_id = greq->private_data;
 
-	WARN_ON(greq->result || !greq->u.newest);
+	WARN_ON(greq->result);
 
 	down_write(&osdc->lock);
 	lreq = lookup_linger_mc(&osdc->linger_map_checks, linger_id);
