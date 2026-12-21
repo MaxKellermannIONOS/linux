@@ -304,7 +304,8 @@ static void cachefiles_resize_cookie(struct netfs_cache_resources *cres,
 
 	_enter("%llu->%llu", old_size, new_size);
 
-	if (new_size < old_size) {
+	/* the cookie size may be stale; check the backing file instead */
+	if (new_size < i_size_read(file_inode(file))) {
 		cachefiles_begin_secure(cache, &saved_cred);
 		cachefiles_shorten_object(object, file, new_size);
 		cachefiles_end_secure(cache, saved_cred);
