@@ -82,7 +82,6 @@ static inline void nfs_netfs_inode_init(struct nfs_inode *nfsi)
 {
 	netfs_inode_init(&nfsi->netfs, &nfs_netfs_ops, false);
 }
-extern void nfs_netfs_initiate_read(struct nfs_pgio_header *hdr);
 extern void nfs_netfs_read_completion(struct nfs_pgio_header *hdr);
 extern int nfs_netfs_folio_unlock(struct folio *folio);
 
@@ -149,6 +148,8 @@ static inline void nfs_netfs_set_pgio_header(struct nfs_pgio_header *hdr,
 					     struct nfs_pageio_descriptor *desc)
 {
 	hdr->netfs = desc->pg_netfs;
+	if (hdr->netfs)
+		nfs_netfs_get(hdr->netfs);
 }
 static inline void nfs_netfs_set_pageio_descriptor(struct nfs_pageio_descriptor *desc,
 						   struct nfs_pgio_header *hdr)
@@ -161,7 +162,6 @@ static inline void nfs_netfs_reset_pageio_descriptor(struct nfs_pageio_descripto
 }
 #else /* CONFIG_NFS_FSCACHE */
 static inline void nfs_netfs_inode_init(struct nfs_inode *nfsi) {}
-static inline void nfs_netfs_initiate_read(struct nfs_pgio_header *hdr) {}
 static inline void nfs_netfs_read_completion(struct nfs_pgio_header *hdr) {}
 static inline int nfs_netfs_folio_unlock(struct folio *folio)
 {

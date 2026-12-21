@@ -338,16 +338,6 @@ out:
 	nfs_netfs_put(netfs);
 }
 
-void nfs_netfs_initiate_read(struct nfs_pgio_header *hdr)
-{
-	struct nfs_netfs_io_data        *netfs = hdr->netfs;
-
-	if (!netfs)
-		return;
-
-	nfs_netfs_get(netfs);
-}
-
 int nfs_netfs_folio_unlock(struct folio *folio)
 {
 	struct inode *inode = folio->mapping->host;
@@ -369,6 +359,10 @@ void nfs_netfs_read_completion(struct nfs_pgio_header *hdr)
 	if (!netfs)
 		return;
 
+	/* the pages of a redone header were passed to new headers */
+	if (test_bit(NFS_IOHDR_REDO, &hdr->flags))
+		goto out;
+
 	sreq = netfs->sreq;
 	if (test_bit(NFS_IOHDR_EOF, &hdr->flags) &&
 	    sreq->rreq->origin != NETFS_UNBUFFERED_READ &&
@@ -379,7 +373,7 @@ void nfs_netfs_read_completion(struct nfs_pgio_header *hdr)
 		netfs->error = hdr->error;
 	else
 		atomic64_add(hdr->res.count, &netfs->transferred);
-
+out:
 	nfs_netfs_put(netfs);
 	hdr->netfs = NULL;
 }
