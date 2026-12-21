@@ -1422,7 +1422,8 @@ static int decode_pg_mapping(void **p, void *end, struct rb_root *mapping_root,
 
 		pg = lookup_pg_mapping(mapping_root, &pgid);
 		if (pg) {
-			WARN_ON(!incremental);
+			if (!incremental)
+				return -EINVAL;
 			erase_pg_mapping(mapping_root, pg);
 			free_pg_mapping(pg);
 		}
