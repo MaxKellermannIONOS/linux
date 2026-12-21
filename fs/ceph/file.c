@@ -602,8 +602,7 @@ static void ceph_async_create_cb(struct ceph_mds_client *mdsc,
 	struct dentry *dentry = req->r_dentry;
 	struct inode *dinode;
 	struct inode *tinode = req->r_target_inode;
-	int result = req->r_err ? req->r_err :
-			le32_to_cpu(req->r_reply_info.head->result);
+	int result = req->r_err ? req->r_err : ceph_mdsc_reply_result(req);
 
 	/* not published yet: the creator calls us */
 	spin_lock(&dentry->d_lock);
