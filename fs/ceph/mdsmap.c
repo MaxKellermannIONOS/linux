@@ -344,6 +344,9 @@ struct ceph_mdsmap *ceph_mdsmap_decode(struct ceph_mds_client *mdsc, void **p,
 			if (!new_m_info)
 				goto nomem;
 			m->m_info = new_m_info;
+		} else {
+			for (i = n; i < m->possible_max_rank; i++)
+				kfree(m->m_info[i].export_targets);
 		}
 		m->possible_max_rank = n;
 	}
