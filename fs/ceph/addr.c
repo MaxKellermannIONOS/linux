@@ -168,6 +168,7 @@ static void ceph_invalidate_folio(struct folio *folio, size_t offset,
 		snapc = folio_detach_private(folio);
 		ceph_put_wrbuffer_cap_refs(ci, 1, snapc);
 		ceph_put_snap_context(snapc);
+		ceph_dec_dirty_folios(ceph_sb_to_mdsc(inode->i_sb));
 	}
 
 	netfs_invalidate_folio(folio, offset, length);
@@ -905,6 +906,7 @@ static int write_folio_nounlock(struct folio *folio,
 	folio_end_writeback(folio);
 	ceph_put_wrbuffer_cap_refs(ci, 1, snapc);
 	ceph_put_snap_context(snapc);  /* page's reference */
+	ceph_dec_dirty_folios(fsc->mdsc);
 
 	if (atomic_long_dec_return(&fsc->writeback_count) <
 	    CONGESTION_OFF_THRESH(fsc->mount_options->congestion_kb))
@@ -1475,6 +1477,7 @@ static void ceph_undo_wrbuffer_claim(struct inode *inode, struct folio *folio)
 		return;
 	ceph_put_wrbuffer_cap_refs(ceph_inode(inode), 1, snapc);
 	ceph_put_snap_context(snapc);
+	ceph_dec_dirty_folios(ceph_sb_to_mdsc(inode->i_sb));
 }
 
 static
