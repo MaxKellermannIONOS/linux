@@ -29,6 +29,7 @@ static struct kmem_cache *netfs_subrequest_slab;
 mempool_t netfs_request_pool;
 mempool_t netfs_subrequest_pool;
 mempool_t netfs_folioq_pool;
+struct workqueue_struct *netfs_wq;
 
 #ifdef CONFIG_PROC_FS
 LIST_HEAD(netfs_io_requests);
@@ -109,6 +110,11 @@ static int __init netfs_init(void)
 {
 	int ret = -ENOMEM;
 
+	/* Reclaim may wait for PG_private_2, which the collectors clear. */
+	netfs_wq = alloc_workqueue("netfs", WQ_UNBOUND | WQ_MEM_RECLAIM, 0);
+	if (!netfs_wq)
+		goto error_wq;
+
 	if (mempool_init_kmalloc_pool(&netfs_folioq_pool, 100, sizeof(struct folio_queue)) < 0)
 		goto error_folioq_pool;
 
@@ -166,6 +172,8 @@ error_reqpool:
 error_req:
 	mempool_exit(&netfs_folioq_pool);
 error_folioq_pool:
+	destroy_workqueue(netfs_wq);
+error_wq:
 	return ret;
 }
 fs_initcall(netfs_init);
@@ -179,5 +187,6 @@ static void __exit netfs_exit(void)
 	mempool_exit(&netfs_request_pool);
 	kmem_cache_destroy(netfs_request_slab);
 	mempool_exit(&netfs_folioq_pool);
+	destroy_workqueue(netfs_wq);
 }
 module_exit(netfs_exit);
