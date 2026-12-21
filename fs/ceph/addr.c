@@ -1501,6 +1501,7 @@ int ceph_submit_write(struct address_space *mapping,
 	struct page *page = NULL;
 	struct page **data_pages;
 	bool caching = ceph_is_cache_enabled(inode);
+	bool layout_changed;
 	u64 offset;
 	u64 len;
 	unsigned i;
@@ -1532,9 +1533,10 @@ new_request:
 	}
 
 	page = ceph_wbc->pages[ceph_wbc->locked_pages - 1];
-	BUG_ON(len < ceph_fscrypt_page_offset(page) + thp_size(page) - offset);
 
-	if (!ceph_inc_osd_stopping_blocker(fsc->mdsc)) {
+	/* the layout may have changed since ceph_allocate_page_array() */
+	layout_changed = len < ceph_fscrypt_page_offset(page) + thp_size(page) - offset;
+	if (layout_changed || !ceph_inc_osd_stopping_blocker(fsc->mdsc)) {
 		for (i = 0; i < ceph_wbc->locked_pages; i++) {
 			page = ceph_wbc->pages[i];
 			if (fscrypt_is_bounce_page(page)) {
@@ -1546,7 +1548,9 @@ new_request:
 			    CONGESTION_OFF_THRESH(fsc->mount_options->congestion_kb))
 				fsc->write_congested = false;
 
-			ceph_undo_wrbuffer_claim(inode, page_folio(page));
+			/* keep the claim to write it with the new layout */
+			if (!layout_changed)
+				ceph_undo_wrbuffer_claim(inode, page_folio(page));
 			redirty_page_for_writepage(wbc, page);
 			unlock_page(page);
 			put_page(page);
