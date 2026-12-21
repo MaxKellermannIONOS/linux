@@ -1576,6 +1576,8 @@ static int ceph_rename(struct mnt_idmap *idmap, struct inode *old_dir,
 		 * do_request, above).  If there is no trace, we need
 		 * to do it here.
 		 */
+		ceph_dir_clear_ordered(new_dir);
+		ceph_dir_clear_ordered(old_dir);
 		d_move(old_dentry, new_dentry);
 	}
 	ceph_mdsc_put_request(req);
