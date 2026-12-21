@@ -93,8 +93,12 @@ static int netfs_single_dispatch_read(struct netfs_io_request *rreq)
 	int ret = 0;
 
 	subreq = netfs_alloc_subrequest(rreq);
-	if (!subreq)
+	if (!subreq) {
+		rreq->error = -ENOMEM;
+		/* Let the collector complete the request. */
+		set_bit(NETFS_RREQ_ALL_QUEUED, &rreq->flags);
 		return -ENOMEM;
+	}
 
 	subreq->source	= NETFS_SOURCE_UNKNOWN;
 	subreq->start	= 0;
