@@ -1315,12 +1315,11 @@ ssize_t __ceph_sync_read(struct inode *inode, loff_t *ki_pos,
 	if (ret > 0) {
 		if (off >= i_size) {
 			*retry_op = CHECK_EOF;
-			ret = i_size - *ki_pos;
-			*ki_pos = i_size;
-		} else {
-			ret = off - *ki_pos;
-			*ki_pos = off;
+			/* the read may have started beyond EOF */
+			off = max_t(u64, i_size, *ki_pos);
 		}
+		ret = off - *ki_pos;
+		*ki_pos = off;
 
 		if (last_objver)
 			*last_objver = objver;
