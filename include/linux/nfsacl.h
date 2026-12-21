@@ -22,14 +22,20 @@
 #define NFS_ACL_MAX_ENTRIES_INLINE	(5)
 #define NFS_ACL_INLINE_BUFSIZE	((2*(2+3*NFS_ACL_MAX_ENTRIES_INLINE)) << 2)
 
+/* the exact number of bytes written by nfsacl_encode() */
+static inline unsigned int
+nfsacl_encoded_size(struct posix_acl *acl)
+{
+	if (!acl || !acl->a_count)
+		return 8;
+	return 8 + max(acl->a_count, 4U) * 12;
+}
+
 static inline unsigned int
 nfsacl_size(struct posix_acl *acl_access, struct posix_acl *acl_default)
 {
-	unsigned int w = 16;
-	w += max(acl_access ? (int)acl_access->a_count : 3, 4) * 12;
-	if (acl_default)
-		w += max((int)acl_default->a_count, 4) * 12;
-	return w;
+	return nfsacl_encoded_size(acl_access) +
+		nfsacl_encoded_size(acl_default);
 }
 
 extern int
