@@ -5246,15 +5246,108 @@ static int remove_capsnaps(struct ceph_mds_client *mdsc, struct inode *inode)
 	return capsnap_release;
 }
 
-int ceph_purge_inode_cap(struct inode *inode, struct ceph_cap *cap, bool *invalidate)
+/*
+ * Called under i_ceph_lock: drop the dirty state, cap flushes and capsnaps
+ * of an inode whose auth cap is gone.  Returns the number of inode
+ * references to put.
+ */
+static int __ceph_purge_auth_state(struct inode *inode, bool *invalidate)
 {
 	struct ceph_fs_client *fsc = ceph_inode_to_fs_client(inode);
 	struct ceph_mds_client *mdsc = fsc->mdsc;
 	struct ceph_client *cl = fsc->client;
 	struct ceph_inode_info *ci = ceph_inode(inode);
-	bool is_auth;
 	bool dirty_dropped = false, snap_dropped = false;
 	int iputs = 0;
+
+	struct ceph_cap_flush *cf;
+
+	if (ceph_inode_is_shutdown(inode)) {
+		if (inode->i_data.nrpages > 0)
+			*invalidate = true;
+		if (ci->i_wrbuffer_ref > 0)
+			mapping_set_error(&inode->i_data, -EIO);
+	}
+
+	spin_lock(&mdsc->cap_dirty_lock);
+
+	/* trash all of the cap flushes for this inode */
+	while (!list_empty(&ci->i_cap_flush_list)) {
+		cf = list_first_entry(&ci->i_cap_flush_list,
+				      struct ceph_cap_flush, i_list);
+		/* the callers wake cap_flushing_wq */
+		__detach_cap_flush_from_mdsc(mdsc, cf);
+		list_del_init(&cf->i_list);
+		if (cf->is_capsnap)
+			snap_dropped = true;
+		else
+			ceph_free_cap_flush(cf);
+	}
+
+	if (!list_empty(&ci->i_dirty_item)) {
+		pr_warn_ratelimited_client(cl,
+			" dropping dirty %s state for %p %llx.%llx\n",
+			ceph_cap_string(ci->i_dirty_caps),
+			inode, ceph_vinop(inode));
+		ci->i_dirty_caps = 0;
+		list_del_init(&ci->i_dirty_item);
+		dirty_dropped = true;
+	}
+	if (ci->i_flushing_caps) {
+		pr_warn_ratelimited_client(cl,
+			" dropping dirty+flushing %s state for %p %llx.%llx\n",
+			ceph_cap_string(ci->i_flushing_caps),
+			inode, ceph_vinop(inode));
+		ci->i_flushing_caps = 0;
+		mdsc->num_cap_flushing--;
+		dirty_dropped = true;
+	}
+	/* also if only a FLUSHSNAP put it there */
+	list_del_init(&ci->i_flushing_item);
+	spin_unlock(&mdsc->cap_dirty_lock);
+
+	if (dirty_dropped) {
+		mapping_set_error(inode->i_mapping, -EIO);
+
+		if (ci->i_wrbuffer_ref_head == 0 &&
+		    ci->i_wr_ref == 0 &&
+		    ci->i_dirty_caps == 0 &&
+		    ci->i_flushing_caps == 0) {
+			ceph_put_snap_context(ci->i_head_snapc);
+			ci->i_head_snapc = NULL;
+		}
+	}
+	/* also if only a FLUSHSNAP is lost */
+	if (snap_dropped)
+		mapping_set_error(inode->i_mapping, -EIO);
+
+	if (atomic_read(&ci->i_filelock_ref) > 0) {
+		/* make further file lock syscall return -EIO */
+		ci->i_ceph_flags |= CEPH_I_ERROR_FILELOCK;
+		pr_warn_ratelimited_client(cl,
+			" dropping file locks for %p %llx.%llx\n",
+			inode, ceph_vinop(inode));
+	}
+
+	if (!ci->i_dirty_caps && ci->i_prealloc_cap_flush) {
+		cf = ci->i_prealloc_cap_flush;
+		ci->i_prealloc_cap_flush = NULL;
+		if (!cf->is_capsnap)
+			ceph_free_cap_flush(cf);
+	}
+
+	if (!list_empty(&ci->i_cap_snaps))
+		iputs = remove_capsnaps(mdsc, inode);
+	if (dirty_dropped)
+		++iputs;
+	return iputs;
+}
+
+int ceph_purge_inode_cap(struct inode *inode, struct ceph_cap *cap, bool *invalidate)
+{
+	struct ceph_client *cl = ceph_inode_to_client(inode);
+	struct ceph_inode_info *ci = ceph_inode(inode);
+	bool is_auth;
 
 	lockdep_assert_held(&ci->i_ceph_lock);
 
@@ -5263,87 +5356,7 @@ int ceph_purge_inode_cap(struct inode *inode, struct ceph_cap *cap, bool *invali
 
 	is_auth = (cap == ci->i_auth_cap);
 	__ceph_remove_cap(ci, cap, false);
-	if (is_auth) {
-		struct ceph_cap_flush *cf;
-
-		if (ceph_inode_is_shutdown(inode)) {
-			if (inode->i_data.nrpages > 0)
-				*invalidate = true;
-			if (ci->i_wrbuffer_ref > 0)
-				mapping_set_error(&inode->i_data, -EIO);
-		}
-
-		spin_lock(&mdsc->cap_dirty_lock);
-
-		/* trash all of the cap flushes for this inode */
-		while (!list_empty(&ci->i_cap_flush_list)) {
-			cf = list_first_entry(&ci->i_cap_flush_list,
-					      struct ceph_cap_flush, i_list);
-			/* the callers wake cap_flushing_wq */
-			__detach_cap_flush_from_mdsc(mdsc, cf);
-			list_del_init(&cf->i_list);
-			if (cf->is_capsnap)
-				snap_dropped = true;
-			else
-				ceph_free_cap_flush(cf);
-		}
-
-		if (!list_empty(&ci->i_dirty_item)) {
-			pr_warn_ratelimited_client(cl,
-				" dropping dirty %s state for %p %llx.%llx\n",
-				ceph_cap_string(ci->i_dirty_caps),
-				inode, ceph_vinop(inode));
-			ci->i_dirty_caps = 0;
-			list_del_init(&ci->i_dirty_item);
-			dirty_dropped = true;
-		}
-		if (ci->i_flushing_caps) {
-			pr_warn_ratelimited_client(cl,
-				" dropping dirty+flushing %s state for %p %llx.%llx\n",
-				ceph_cap_string(ci->i_flushing_caps),
-				inode, ceph_vinop(inode));
-			ci->i_flushing_caps = 0;
-			mdsc->num_cap_flushing--;
-			dirty_dropped = true;
-		}
-		/* also if only a FLUSHSNAP put it there */
-		list_del_init(&ci->i_flushing_item);
-		spin_unlock(&mdsc->cap_dirty_lock);
-
-		if (dirty_dropped) {
-			mapping_set_error(inode->i_mapping, -EIO);
-
-			if (ci->i_wrbuffer_ref_head == 0 &&
-			    ci->i_wr_ref == 0 &&
-			    ci->i_dirty_caps == 0 &&
-			    ci->i_flushing_caps == 0) {
-				ceph_put_snap_context(ci->i_head_snapc);
-				ci->i_head_snapc = NULL;
-			}
-		}
-		/* also if only a FLUSHSNAP is lost */
-		if (snap_dropped)
-			mapping_set_error(inode->i_mapping, -EIO);
-
-		if (atomic_read(&ci->i_filelock_ref) > 0) {
-			/* make further file lock syscall return -EIO */
-			ci->i_ceph_flags |= CEPH_I_ERROR_FILELOCK;
-			pr_warn_ratelimited_client(cl,
-				" dropping file locks for %p %llx.%llx\n",
-				inode, ceph_vinop(inode));
-		}
-
-		if (!ci->i_dirty_caps && ci->i_prealloc_cap_flush) {
-			cf = ci->i_prealloc_cap_flush;
-			ci->i_prealloc_cap_flush = NULL;
-			if (!cf->is_capsnap)
-				ceph_free_cap_flush(cf);
-		}
-
-		if (!list_empty(&ci->i_cap_snaps))
-			iputs = remove_capsnaps(mdsc, inode);
-	}
-	if (dirty_dropped)
-		++iputs;
-	return iputs;
+	if (!is_auth)
+		return 0;
+	return __ceph_purge_auth_state(inode, invalidate);
 }
