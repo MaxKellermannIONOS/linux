@@ -760,10 +760,14 @@ void ceph_add_cap(struct inode *inode,
 	if (flags & CEPH_CAP_FLAG_AUTH) {
 		if (!ci->i_auth_cap ||
 		    ceph_seq_cmp(ci->i_auth_cap->mseq, mseq) < 0) {
-			/* also dirty state parked by handle_cap_export() */
+			/* also flushes parked by handle_cap_export() */
 			if (!ci->i_auth_cap ||
 			    ci->i_auth_cap->session != cap->session)
 				change_auth_cap_ses(ci, cap->session);
+			/* resend them soon, see ceph_check_caps() */
+			if (!ci->i_auth_cap &&
+			    (ci->i_ceph_flags & CEPH_I_KICK_FLUSH))
+				__cap_delay_requeue_front(mdsc, ci);
 			ci->i_auth_cap = cap;
 			cap->mds_wanted = wanted;
 		}
@@ -2252,6 +2256,12 @@ retry:
 			}
 			if (ci->i_ceph_flags & CEPH_I_FLUSH_SNAPS) {
 				doutc(cl, "flushing snap caps\n");
+				goto ack;
+			}
+			/* e.g. the flushes of an export that failed */
+			if ((flags & CHECK_CAPS_FLUSH) &&
+			    (ci->i_ceph_flags & CEPH_I_KICK_FLUSH)) {
+				doutc(cl, "kicking cap flushes\n");
 				goto ack;
 			}
 		}
@@ -4374,14 +4384,20 @@ refused:
 
 lost:
 	if (cap == ci->i_auth_cap) {
-		/* keep dirty state for the next auth cap, see ceph_add_cap() */
-		spin_lock(&mdsc->cap_dirty_lock);
-		if (!list_empty(&ci->i_dirty_item))
-			list_move(&ci->i_dirty_item, &mdsc->cap_dirty_migrating);
-		if (!list_empty(&ci->i_flushing_item))
+		u64 oldest_flush_tid;
+
+		/* a flush to the next auth cap, which syncfs waits for */
+		if (ci->i_dirty_caps)
+			__mark_caps_flushing(inode, session, false,
+					     &oldest_flush_tid);
+		if (!list_empty(&ci->i_cap_flush_list)) {
+			/* see ceph_add_cap() and ceph_purge_parked_flushes() */
+			spin_lock(&mdsc->cap_dirty_lock);
 			list_move(&ci->i_flushing_item,
 				  &mdsc->cap_dirty_migrating);
-		spin_unlock(&mdsc->cap_dirty_lock);
+			spin_unlock(&mdsc->cap_dirty_lock);
+			ci->i_ceph_flags |= CEPH_I_KICK_FLUSH;
+		}
 	}
 	/* without the warning of ceph_remove_cap() */
 	__ceph_remove_cap(ci, cap, false);
@@ -5359,4 +5375,43 @@ int ceph_purge_inode_cap(struct inode *inode, struct ceph_cap *cap, bool *invali
 	if (!is_auth)
 		return 0;
 	return __ceph_purge_auth_state(inode, invalidate);
+}
+
+/*
+ * Drop the cap flushes that handle_cap_export() parked and no auth cap
+ * took over, after the sessions are gone.
+ */
+void ceph_purge_parked_flushes(struct ceph_mds_client *mdsc)
+{
+	struct ceph_inode_info *ci;
+	struct inode *inode;
+	bool invalidate;
+	int iputs;
+
+	spin_lock(&mdsc->cap_dirty_lock);
+	while (!list_empty(&mdsc->cap_dirty_migrating)) {
+		ci = list_first_entry(&mdsc->cap_dirty_migrating,
+				      struct ceph_inode_info, i_flushing_item);
+		inode = &ci->netfs.inode;
+		ihold(inode);
+		spin_unlock(&mdsc->cap_dirty_lock);
+
+		invalidate = false;
+		iputs = 0;
+		spin_lock(&ci->i_ceph_lock);
+		/* else ceph_add_cap() has moved them meanwhile */
+		if (!ci->i_auth_cap)
+			iputs = __ceph_purge_auth_state(inode, &invalidate);
+		spin_unlock(&ci->i_ceph_lock);
+
+		wake_up_all(&ci->i_cap_wq);
+		if (invalidate)
+			ceph_queue_invalidate(inode);
+		while (iputs--)
+			iput(inode);
+		iput(inode);
+		spin_lock(&mdsc->cap_dirty_lock);
+	}
+	spin_unlock(&mdsc->cap_dirty_lock);
+	wake_up_all(&mdsc->cap_flushing_wq);
 }

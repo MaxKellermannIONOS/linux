@@ -6708,6 +6708,7 @@ void ceph_mdsc_close_sessions(struct ceph_mds_client *mdsc)
 	WARN_ON(!list_empty(&mdsc->cap_delay_list));
 	mutex_unlock(&mdsc->mutex);
 
+	ceph_purge_parked_flushes(mdsc);
 	ceph_cleanup_snapid_map(mdsc);
 	ceph_cleanup_global_and_empty_realms(mdsc);
 
@@ -6750,6 +6751,8 @@ void ceph_mdsc_force_umount(struct ceph_mds_client *mdsc)
 	}
 	__wake_requests(mdsc, &mdsc->waiting_for_map);
 	mutex_unlock(&mdsc->mutex);
+
+	ceph_purge_parked_flushes(mdsc);
 }
 
 /*
