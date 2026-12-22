@@ -11,7 +11,6 @@
 #include <linux/iversion.h>
 #include <linux/filelock.h>
 #include <linux/jiffies.h>
-#include <linux/delay.h>
 
 #include "super.h"
 #include "mds_client.h"
@@ -4186,21 +4185,6 @@ static bool handle_cap_trunc(struct inode *inode,
 }
 
 /*
- * Whether removing @cap, which can't be exported, would leave dirty
- * state behind that only a later auth cap can flush.
- */
-static bool __ceph_cap_strands_dirty(struct ceph_inode_info *ci,
-				     struct ceph_cap *cap)
-{
-	return cap == ci->i_auth_cap &&
-	       (ci->i_dirty_caps || !list_empty(&ci->i_cap_flush_list) ||
-		!list_empty(&ci->i_cap_snaps));
-}
-
-/* allocations for an EXPORT, before failing it for good */
-#define CEPH_EXPORT_ALLOC_TRIES 5
-
-/*
  * Handle EXPORT from MDS.  Cap is being migrated _from_ this mds to a
  * different one.  If we are the most recent migration we've seen (as
  * indicated by mseq), make note of the migrating cap bits for the
@@ -4221,7 +4205,6 @@ static void handle_cap_export(struct inode *inode, struct ceph_mds_caps *ex,
 	u32 t_issue_seq, t_mseq;
 	int target, issued;
 	int mds = session->s_mds;
-	int alloc_tries = 0;
 
 	if (ph) {
 		t_cap_id = le64_to_cpu(ph->cap_id);
@@ -4303,24 +4286,14 @@ retry:
 
 		ceph_remove_cap(mdsc, cap, ci, false);
 		goto out_unlock;
-	} else if (alloc_tries == CEPH_EXPORT_ALLOC_TRIES ||
-		   (alloc_tries && !__ceph_cap_strands_dirty(ci, cap))) {
-		/* retry only to save dirty state */
+	} else if (tsession) {
+		/* allocating the placeholder failed */
 		goto lost;
 	}
 
 	spin_unlock(&ci->i_ceph_lock);
 	up_read(&mdsc->snap_rwsem);
 	mutex_unlock(&session->s_mutex);
-	if (tsession) {
-		/* allocating the placeholder failed */
-		mutex_unlock(&tsession->s_mutex);
-		ceph_put_mds_session(tsession);
-		tsession = NULL;
-		goto alloc_failed;
-	}
-	if (alloc_tries)
-		msleep(100);
 
 	/* open target session */
 	tsession = ceph_mdsc_open_export_target_session(mdsc, target);
@@ -4348,22 +4321,11 @@ retry:
 	} else if (ceph_sessions_torn_down(mdsc->fsc)) {
 		return;
 	} else {
-		if (tsession == ERR_PTR(-ENOMEM)) {
-			tsession = NULL;
-			goto alloc_failed;
-		}
-
-		/* e.g. the rank is gone, or its session is CLOSED */
+		/* e.g. the rank is gone, its session is CLOSED, or OOM */
 		tsession = NULL;
 		target = -1;
 		mutex_lock(&session->s_mutex);
 	}
-	goto retry;
-
-alloc_failed:
-	alloc_tries++;
-	/* a reply from the target may have added a cap meanwhile */
-	mutex_lock(&session->s_mutex);
 	goto retry;
 
 refused:
