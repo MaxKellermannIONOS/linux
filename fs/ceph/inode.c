@@ -3515,49 +3515,28 @@ int ceph_getattr(struct mnt_idmap *idmap, const struct path *path,
 	return err;
 }
 
-/*
- * Called under i_ceph_lock: mark the inode shut down and purge its caps.
- * Returns the number of inode references to put with
- * ceph_inode_shutdown_finish().
- */
-int __ceph_inode_shutdown(struct inode *inode, bool *invalidate)
+void ceph_inode_shutdown(struct inode *inode)
 {
 	struct ceph_inode_info *ci = ceph_inode(inode);
 	struct rb_node *p;
 	int iputs = 0;
+	bool invalidate = false;
 
-	lockdep_assert_held(&ci->i_ceph_lock);
-
+	spin_lock(&ci->i_ceph_lock);
 	ci->i_ceph_flags |= CEPH_I_SHUTDOWN;
 	p = rb_first(&ci->i_caps);
 	while (p) {
 		struct ceph_cap *cap = rb_entry(p, struct ceph_cap, ci_node);
 
 		p = rb_next(p);
-		iputs += ceph_purge_inode_cap(inode, cap, invalidate);
+		iputs += ceph_purge_inode_cap(inode, cap, &invalidate);
 	}
-	return iputs;
-}
+	spin_unlock(&ci->i_ceph_lock);
 
-void ceph_inode_shutdown_finish(struct inode *inode, int iputs,
-				bool invalidate)
-{
 	wake_up_all(&ceph_inode_to_fs_client(inode)->mdsc->cap_flushing_wq);
 
 	if (invalidate)
 		ceph_queue_invalidate(inode);
 	while (iputs--)
 		iput(inode);
-}
-
-void ceph_inode_shutdown(struct inode *inode)
-{
-	struct ceph_inode_info *ci = ceph_inode(inode);
-	bool invalidate = false;
-	int iputs;
-
-	spin_lock(&ci->i_ceph_lock);
-	iputs = __ceph_inode_shutdown(inode, &invalidate);
-	spin_unlock(&ci->i_ceph_lock);
-	ceph_inode_shutdown_finish(inode, iputs, invalidate);
 }
