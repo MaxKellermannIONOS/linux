@@ -760,7 +760,8 @@ void ceph_add_cap(struct inode *inode,
 	if (flags & CEPH_CAP_FLAG_AUTH) {
 		if (!ci->i_auth_cap ||
 		    ceph_seq_cmp(ci->i_auth_cap->mseq, mseq) < 0) {
-			if (ci->i_auth_cap &&
+			/* also dirty state parked by handle_cap_export() */
+			if (!ci->i_auth_cap ||
 			    ci->i_auth_cap->session != cap->session)
 				change_auth_cap_ses(ci, cap->session);
 			ci->i_auth_cap = cap;
@@ -4176,7 +4177,7 @@ static bool handle_cap_trunc(struct inode *inode,
 
 /*
  * Whether removing @cap, which can't be exported, would leave dirty
- * state behind that nothing can flush.
+ * state behind that only a later auth cap can flush.
  */
 static bool __ceph_cap_strands_dirty(struct ceph_inode_info *ci,
 				     struct ceph_cap *cap)
@@ -4210,8 +4211,7 @@ static void handle_cap_export(struct inode *inode, struct ceph_mds_caps *ex,
 	u32 t_issue_seq, t_mseq;
 	int target, issued;
 	int mds = session->s_mds;
-	bool shutdown = false, invalidate = false;
-	int iputs = 0, alloc_tries = 0;
+	int alloc_tries = 0;
 
 	if (ph) {
 		t_cap_id = le64_to_cpu(ph->cap_id);
@@ -4268,6 +4268,9 @@ retry:
 				change_auth_cap_ses(ci, tcap->session);
 			}
 		}
+		/* the exported cap is still auth, so keep its dirty state */
+		if (cap == ci->i_auth_cap)
+			goto lost;
 		ceph_remove_cap(mdsc, cap, ci, false);
 		goto out_unlock;
 	} else if (tsession && new_cap) {
@@ -4373,14 +4376,18 @@ refused:
 	goto retry;
 
 lost:
-	/* nothing can flush its dirty state any more */
-	if (__ceph_cap_strands_dirty(ci, cap)) {
-		mapping_set_error(inode->i_mapping, -EIO);
-		iputs = __ceph_inode_shutdown(inode, &invalidate);
-		shutdown = true;
-	} else {
-		ceph_remove_cap(mdsc, cap, ci, false);
+	if (cap == ci->i_auth_cap) {
+		/* keep dirty state for the next auth cap, see ceph_add_cap() */
+		spin_lock(&mdsc->cap_dirty_lock);
+		if (!list_empty(&ci->i_dirty_item))
+			list_move(&ci->i_dirty_item, &mdsc->cap_dirty_migrating);
+		if (!list_empty(&ci->i_flushing_item))
+			list_move(&ci->i_flushing_item,
+				  &mdsc->cap_dirty_migrating);
+		spin_unlock(&mdsc->cap_dirty_lock);
 	}
+	/* without the warning of ceph_remove_cap() */
+	__ceph_remove_cap(ci, cap, false);
 
 out_unlock:
 	spin_unlock(&ci->i_ceph_lock);
@@ -4392,8 +4399,6 @@ out_unlock:
 	}
 	if (new_cap)
 		ceph_put_cap(mdsc, new_cap);
-	if (shutdown)
-		ceph_inode_shutdown_finish(inode, iputs, invalidate);
 }
 
 /*
