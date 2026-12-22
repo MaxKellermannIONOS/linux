@@ -6705,10 +6705,11 @@ void ceph_mdsc_close_sessions(struct ceph_mds_client *mdsc)
 	}
 	/* these have no session */
 	__wake_requests(mdsc, &mdsc->waiting_for_map);
-	WARN_ON(!list_empty(&mdsc->cap_delay_list));
 	mutex_unlock(&mdsc->mutex);
 
+	/* also takes them off the delayed list */
 	ceph_purge_parked_flushes(mdsc);
+	WARN_ON(!list_empty(&mdsc->cap_delay_list));
 	ceph_cleanup_snapid_map(mdsc);
 	ceph_cleanup_global_and_empty_realms(mdsc);
 

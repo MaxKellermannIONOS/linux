@@ -5363,8 +5363,12 @@ void ceph_purge_parked_flushes(struct ceph_mds_client *mdsc)
 		iputs = 0;
 		spin_lock(&ci->i_ceph_lock);
 		/* else ceph_add_cap() has moved them meanwhile */
-		if (!ci->i_auth_cap)
+		if (!ci->i_auth_cap) {
 			iputs = __ceph_purge_auth_state(inode, &invalidate);
+			/* ceph_write_inode() may have queued it again */
+			if (!__ceph_is_any_real_caps(ci))
+				__cap_delay_cancel(mdsc, ci);
+		}
 		spin_unlock(&ci->i_ceph_lock);
 
 		wake_up_all(&ci->i_cap_wq);
