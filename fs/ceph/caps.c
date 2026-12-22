@@ -4210,7 +4210,6 @@ static void handle_cap_export(struct inode *inode, struct ceph_mds_caps *ex,
 	u32 t_issue_seq, t_mseq;
 	int target, issued;
 	int mds = session->s_mds;
-	bool replaced;
 	bool shutdown = false, invalidate = false;
 	int iputs = 0, alloc_tries = 0;
 
@@ -4310,7 +4309,6 @@ retry:
 	if (alloc_tries)
 		msleep(100);
 
-open_target:
 	/* open target session */
 	tsession = ceph_mdsc_open_export_target_session(mdsc, target);
 	if (!IS_ERR(tsession)) {
@@ -4363,17 +4361,13 @@ refused:
 	up_read(&mdsc->snap_rwsem);
 	mutex_unlock(&session->s_mutex);
 	mutex_unlock(&tsession->s_mutex);
-	replaced = !ceph_mdsc_session_registered(mdsc, tsession);
 	ceph_put_mds_session(tsession);
 	tsession = NULL;
 	ceph_put_cap(mdsc, new_cap);
 	new_cap = NULL;
 	if (ceph_sessions_torn_down(mdsc->fsc))
 		return;
-	/* unregistered: try its replacement */
-	if (replaced)
-		goto open_target;
-	/* e.g. rejected: as for target < 0 */
+	/* the target's caps were removed with it: as for target < 0 */
 	target = -1;
 	mutex_lock(&session->s_mutex);
 	goto retry;

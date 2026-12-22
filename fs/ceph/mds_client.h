@@ -607,8 +607,6 @@ extern bool ceph_mdsc_session_alive(struct ceph_mds_client *mdsc,
 				    struct ceph_mds_session *s);
 extern bool __ceph_mdsc_readmit_caps(struct ceph_mds_client *mdsc,
 				     struct ceph_mds_session *s);
-extern bool ceph_mdsc_session_registered(struct ceph_mds_client *mdsc,
-					 struct ceph_mds_session *s);
 extern void ceph_mdsc_force_umount(struct ceph_mds_client *mdsc);
 extern void ceph_mdsc_drop_rejected_sessions(struct ceph_mds_client *mdsc);
 extern void ceph_mdsc_destroy(struct ceph_fs_client *fsc);

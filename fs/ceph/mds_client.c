@@ -4612,18 +4612,6 @@ static bool __session_open_expected(struct ceph_mds_client *mdsc,
 	       !__verify_registered_session(mdsc, s);
 }
 
-/* whether @s is still the registered session of its rank */
-bool ceph_mdsc_session_registered(struct ceph_mds_client *mdsc,
-				  struct ceph_mds_session *s)
-{
-	bool registered;
-
-	mutex_lock(&mdsc->mutex);
-	registered = !__verify_registered_session(mdsc, s);
-	mutex_unlock(&mdsc->mutex);
-	return registered;
-}
-
 /*
  * Called under s_mutex and mdsc->mutex: let caps be added again to a
  * session that is registered and opened or reconnected again; false if
