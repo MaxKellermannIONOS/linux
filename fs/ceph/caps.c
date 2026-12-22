@@ -2650,8 +2650,6 @@ static void __kick_flushing_caps(struct ceph_mds_client *mdsc,
 
 	cf = list_first_entry(&ci->i_cap_flush_list, struct ceph_cap_flush, i_list);
 	while (&cf->i_list != &ci->i_cap_flush_list) {
-		struct ceph_cap_flush *next;
-
 		if (cf->tid < first_tid) {
 			cf = list_next_entry(cf, i_list);
 			continue;
@@ -2665,7 +2663,6 @@ static void __kick_flushing_caps(struct ceph_mds_client *mdsc,
 		}
 
 		first_tid = cf->tid + 1;
-		next = list_next_entry(cf, i_list);
 
 		if (!cf->is_capsnap) {
 			struct cap_msg_args arg;
@@ -2686,6 +2683,8 @@ static void __kick_flushing_caps(struct ceph_mds_client *mdsc,
 			struct ceph_cap_snap *capsnap =
 					container_of(cf, struct ceph_cap_snap,
 						    cap_flush);
+			u32 mseq = cap->mseq;
+
 			doutc(cl, "%p %llx.%llx capsnap %p tid %llu %s\n",
 			      inode, ceph_vinop(inode), capsnap, cf->tid,
 			      ceph_cap_string(capsnap->dirty));
@@ -2693,7 +2692,7 @@ static void __kick_flushing_caps(struct ceph_mds_client *mdsc,
 			refcount_inc(&capsnap->nref);
 			spin_unlock(&ci->i_ceph_lock);
 
-			ret = __send_flush_snap(inode, session, capsnap, cap->mseq,
+			ret = __send_flush_snap(inode, session, capsnap, mseq,
 						oldest_flush_tid);
 			if (ret < 0) {
 				pr_err_client(cl, "error sending cap flushsnap,"
@@ -2706,7 +2705,9 @@ static void __kick_flushing_caps(struct ceph_mds_client *mdsc,
 		}
 
 		spin_lock(&ci->i_ceph_lock);
-		cf = next;
+		/* the next one may be gone, too */
+		cf = list_first_entry(&ci->i_cap_flush_list,
+				      struct ceph_cap_flush, i_list);
 	}
 }
 
