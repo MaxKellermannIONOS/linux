@@ -2259,7 +2259,12 @@ retry:
 			}
 			/* e.g. the flushes of an export that failed */
 			if ((flags & CHECK_CAPS_FLUSH) &&
-			    (ci->i_ceph_flags & CEPH_I_KICK_FLUSH)) {
+			    (ci->i_ceph_flags & CEPH_I_KICK_FLUSH) &&
+			    /* else the reconnect kicks them */
+			    (READ_ONCE(cap->session->s_state) ==
+			     CEPH_MDS_SESSION_OPEN ||
+			     READ_ONCE(cap->session->s_state) ==
+			     CEPH_MDS_SESSION_HUNG)) {
 				doutc(cl, "kicking cap flushes\n");
 				goto ack;
 			}
