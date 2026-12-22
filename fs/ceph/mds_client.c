@@ -2504,8 +2504,17 @@ static void wait_caps_flush(struct ceph_mds_client *mdsc,
 
 	doutc(cl, "want %llu\n", want_flush_tid);
 
-	wait_event(mdsc->cap_flushing_wq,
-		   check_caps_flush(mdsc, want_flush_tid));
+	while (!wait_event_timeout(mdsc->cap_flushing_wq,
+				   check_caps_flush(mdsc, want_flush_tid),
+				   60 * HZ)) {
+		/*
+		 * At unmount, only a late IMPORT could still give the
+		 * parked ones an auth cap: drop them whenever this wait
+		 * times out, even if other flushes completed meanwhile.
+		 */
+		if (mdsc->stopping)
+			ceph_purge_parked_flushes(mdsc);
+	}
 
 	doutc(cl, "ok, flushed thru %llu\n", want_flush_tid);
 }
