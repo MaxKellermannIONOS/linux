@@ -1900,19 +1900,7 @@ ceph_mdsc_open_export_target_session(struct ceph_mds_client *mdsc, int target)
 	doutc(cl, "to mds%d\n", target);
 
 	mutex_lock(&mdsc->mutex);
-	for (;;) {
-		session = __open_export_target_session(mdsc, target);
-		if (session != ERR_PTR(-EAGAIN) || mdsc->stopping)
-			break;
-
-		/*
-		 * Keep the exported cap on its old session until the
-		 * target rank is vacant.  Dropping it here can discard a
-		 * dirty auth cap; handle_session() wakes us after removing
-		 * the old target session's caps and unregistering it.
-		 */
-		wait_for_mds_rank_not_closing(mdsc, target);
-	}
+	session = __open_export_target_session(mdsc, target);
 	mutex_unlock(&mdsc->mutex);
 
 	return session;

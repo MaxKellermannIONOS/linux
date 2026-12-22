@@ -4338,15 +4338,12 @@ retry:
 	} else if (ceph_sessions_torn_down(mdsc->fsc)) {
 		return;
 	} else {
-		if (tsession == ERR_PTR(-EAGAIN))
-			/* locks already dropped */
-			return;
 		if (tsession == ERR_PTR(-ENOMEM)) {
 			tsession = NULL;
 			goto alloc_failed;
 		}
 
-		/* e.g. the rank is gone */
+		/* e.g. the rank is gone, or its session is CLOSED */
 		tsession = NULL;
 		target = -1;
 		mutex_lock(&session->s_mutex);
